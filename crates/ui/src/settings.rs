@@ -1186,6 +1186,230 @@ impl MessagingUi {
 						Some(Setting::CopyEmojiMarkdown) => {
 							(&mut self.copy_emoji_markdown, plugin.note)
 						}
+						Some(Setting::ClearUrls) => (&mut self.clear_urls, plugin.note),
+						Some(Setting::AnonymiseFileNames) => {
+							(&mut self.anonymise_file_names, plugin.note)
+						}
+						Some(Setting::ReverseImageSearch) => {
+							(&mut self.reverse_image_search, plugin.note)
+						}
+						Some(Setting::ViewRaw) => (&mut self.view_raw, plugin.note),
+						Some(Setting::TextReplace) => (&mut self.text_replace, plugin.note),
+						Some(Setting::ReplaceGoogleSearch) => {
+							(&mut self.replace_google_search, plugin.note)
+						}
+						Some(Setting::BetterFolders) => (&mut self.better_folders, plugin.note),
+						Some(Setting::BetterGifPicker) => {
+							(&mut self.better_gif_picker, plugin.note)
+						}
+						Some(Setting::BetterUploadButton) => {
+							(&mut self.better_upload_button, plugin.note)
+						}
+						Some(Setting::BiggerStreamPreview) => {
+							(&mut self.bigger_stream_preview, plugin.note)
+						}
+						Some(Setting::MessageClickActions) => {
+							(&mut self.message_click_actions, plugin.note)
+						}
+						Some(Setting::NoBlockedMessages) => {
+							(&mut self.no_blocked_messages, plugin.note)
+						}
+						Some(Setting::NoPendingCount) => (&mut self.no_pending_count, plugin.note),
+						Some(Setting::NoProfileThemes) => {
+							(&mut self.no_profile_themes, plugin.note)
+						}
+						Some(Setting::OnePingPerDm) => (&mut self.one_ping_per_dm, plugin.note),
+						Some(Setting::OverrideForumDefaults) => {
+							(&mut self.override_forum_defaults, plugin.note)
+						}
+						Some(Setting::SilentTyping) => (&mut self.silent_typing, plugin.note),
+						Some(Setting::TypingTweaks) => (&mut self.typing_tweaks, plugin.note),
+						Some(Setting::SendTimestamps) => (&mut self.send_timestamps, plugin.note),
+						Some(Setting::CustomCommands) => (&mut self.custom_commands, plugin.note),
+						Some(Setting::NoMaskedUrlPaste) => {
+							(&mut self.no_masked_url_paste, plugin.note)
+						}
+						Some(Setting::AlwaysTrust) => (&mut self.always_trust, plugin.note),
+						Some(Setting::ILoveSpam) => (&mut self.i_love_spam, plugin.note),
+						Some(Setting::IrcColors) => (&mut self.irc_colors, plugin.note),
+						Some(Setting::ColorSighted) => (&mut self.color_sighted, plugin.note),
+						Some(Setting::ShowTimeoutDuration) => {
+							(&mut self.show_timeout_duration, plugin.note)
+						}
+						Some(Setting::MemberCount) => (&mut self.member_count, plugin.note),
+						Some(Setting::PermissionsViewer) => {
+							(&mut self.permissions_viewer, plugin.note)
+						}
+						Some(Setting::ViewIcons) => (&mut self.view_icons, plugin.note),
+						Some(Setting::HideAttachments) => (&mut self.hide_attachments, plugin.note),
+						Some(Setting::BlurNsfw) => (&mut self.blur_nsfw, plugin.note),
+						Some(Setting::NoMosaic) => (&mut self.no_mosaic, plugin.note),
+						Some(Setting::MessageLatency) => (&mut self.message_latency, plugin.note),
+						Some(Setting::QuickMention) => (&mut self.quick_mention, plugin.note),
+						Some(Setting::ShowAllMessageButtons) => {
+							(&mut self.show_all_message_buttons, plugin.note)
+						}
+						Some(Setting::MoreQuickReactions) => {
+							(&mut self.more_quick_reactions, plugin.note)
+						}
+						Some(Setting::MentionAvatars) => (&mut self.mention_avatars, plugin.note),
+						Some(Setting::UserMessagesPronouns) => {
+							(&mut self.user_messages_pronouns, plugin.note)
+						}
+						Some(Setting::ForceOwnerCrown) => {
+							(&mut self.force_owner_crown, plugin.note)
+						}
+						Some(Setting::BetterRoleDot) => (&mut self.better_role_dot, plugin.note),
+						Some(Setting::ShowMeYourName) => (&mut self.show_me_your_name, plugin.note),
+						Some(Setting::SortFriendRequests) => {
+							(&mut self.sort_friend_requests, plugin.note)
+						}
+						Some(Setting::PreviewMessage) => (&mut self.preview_message, plugin.note),
+						Some(Setting::GifPaste) => (&mut self.gif_paste, plugin.note),
+						Some(Setting::StickerPaste) => (&mut self.sticker_paste, plugin.note),
+						Some(Setting::BetterGifAltText) => {
+							(&mut self.better_gif_alt_text, plugin.note)
+						}
+						Some(Setting::ImageLink) => (&mut self.image_link, plugin.note),
+						Some(Setting::UnsuppressEmbeds) => {
+							(&mut self.unsuppress_embeds, plugin.note)
+						}
+						Some(Setting::NoUnblockToJump) => {
+							(&mut self.no_unblock_to_jump, plugin.note)
+						}
+						Some(Setting::OpenInApp) => (&mut self.open_in_app, plugin.note),
+						Some(Setting::FakeProfileThemes) => {
+							(&mut self.fake_profile_themes, plugin.note)
+						}
+						Some(Setting::FavEmojiFirst) => (&mut self.fav_emoji_first, plugin.note),
+						Some(Setting::DisableCallIdle) => {
+							(&mut self.disable_call_idle, plugin.note)
+						}
+						Some(Setting::CustomIdle) => (&mut self.custom_idle, plugin.note),
+						Some(Setting::StreamerModeOnStream) => {
+							(&mut self.streamer_mode_on_stream, plugin.note)
+						}
+						Some(Setting::VcDoubleClick) => (&mut self.vc_double_click, plugin.note),
+						Some(Setting::NoOnboardingDelay) => {
+							(&mut self.no_onboarding_delay, plugin.note)
+						}
+						Some(Setting::NoFOne) => (&mut self.no_f_one, plugin.note),
+						Some(Setting::AccountPanelServerProfile) => {
+							(&mut self.account_panel_server_profile, plugin.note)
+						}
+						Some(Setting::AddAttachments) => (&mut self.add_attachments, plugin.note),
+						Some(Setting::ArRpc) => (&mut self.ar_rpc, plugin.note),
+						Some(Setting::AutoDndWhilePlaying) => {
+							(&mut self.auto_dnd_while_playing, plugin.note)
+						}
+						Some(Setting::BetterRoleContext) => {
+							(&mut self.better_role_context, plugin.note)
+						}
+						Some(Setting::BetterSessions) => (&mut self.better_sessions, plugin.note),
+						Some(Setting::BetterSettings) => (&mut self.better_settings, plugin.note),
+						Some(Setting::ClientTheme) => (&mut self.client_theme, plugin.note),
+						Some(Setting::ConsoleJanitor) => (&mut self.console_janitor, plugin.note),
+						Some(Setting::CopyFileContents) => {
+							(&mut self.copy_file_contents, plugin.note)
+						}
+						Some(Setting::Dearrow) => (&mut self.dearrow, plugin.note),
+						Some(Setting::Experiments) => (&mut self.experiments, plugin.note),
+						Some(Setting::ExpressionCloner) => {
+							(&mut self.expression_cloner, plugin.note)
+						}
+						Some(Setting::FixSpotifyEmbeds) => {
+							(&mut self.fix_spotify_embeds, plugin.note)
+						}
+						Some(Setting::FixYoutubeEmbeds) => {
+							(&mut self.fix_youtube_embeds, plugin.note)
+						}
+						Some(Setting::FriendInvites) => (&mut self.friend_invites, plugin.note),
+						Some(Setting::FullSearchContext) => {
+							(&mut self.full_search_context, plugin.note)
+						}
+						Some(Setting::FullUserInChatbox) => {
+							(&mut self.full_user_in_chatbox, plugin.note)
+						}
+						Some(Setting::GameActivityToggle) => {
+							(&mut self.game_activity_toggle, plugin.note)
+						}
+						Some(Setting::GifProviderSwitcher) => {
+							(&mut self.gif_provider_switcher, plugin.note)
+						}
+						Some(Setting::GreetStickerPicker) => {
+							(&mut self.greet_sticker_picker, plugin.note)
+						}
+						Some(Setting::IgnoreActivities) => {
+							(&mut self.ignore_activities, plugin.note)
+						}
+						Some(Setting::ImageZoom) => (&mut self.image_zoom, plugin.note),
+						Some(Setting::ImplicitRelationships) => {
+							(&mut self.implicit_relationships, plugin.note)
+						}
+						Some(Setting::KeepCurrentChannel) => {
+							(&mut self.keep_current_channel, plugin.note)
+						}
+						Some(Setting::LoadingQuotes) => (&mut self.loading_quotes, plugin.note),
+						Some(Setting::MessageLinkEmbeds) => {
+							(&mut self.message_link_embeds, plugin.note)
+						}
+						Some(Setting::MessageLogger) => (&mut self.message_logger, plugin.note),
+						Some(Setting::MusicRichPresence) => {
+							(&mut self.music_rich_presence, plugin.note)
+						}
+						Some(Setting::MutualGroupDms) => (&mut self.mutual_group_dms, plugin.note),
+						Some(Setting::NewGuildSettings) => {
+							(&mut self.new_guild_settings, plugin.note)
+						}
+						Some(Setting::NoSystemBadge) => (&mut self.no_system_badge, plugin.note),
+						Some(Setting::Oneko) => (&mut self.oneko, plugin.note),
+						Some(Setting::PauseInvitesForever) => {
+							(&mut self.pause_invites_forever, plugin.note)
+						}
+						Some(Setting::PermissionFreeWill) => {
+							(&mut self.permission_free_will, plugin.note)
+						}
+						Some(Setting::Petpet) => (&mut self.petpet, plugin.note),
+						Some(Setting::PictureInPicture) => {
+							(&mut self.picture_in_picture, plugin.note)
+						}
+						Some(Setting::PinDms) => (&mut self.pin_dms, plugin.note),
+						Some(Setting::QuickReply) => (&mut self.quick_reply, plugin.note),
+						Some(Setting::RelationshipNotifier) => {
+							(&mut self.relationship_notifier, plugin.note)
+						}
+						Some(Setting::ReviewDb) => (&mut self.review_db, plugin.note),
+						Some(Setting::SecretRingTone) => (&mut self.secret_ring_tone, plugin.note),
+						Some(Setting::ServerInfo) => (&mut self.server_info, plugin.note),
+						Some(Setting::ServerListIndicators) => {
+							(&mut self.server_list_indicators, plugin.note)
+						}
+						Some(Setting::ShikiCodeblocks) => (&mut self.shiki_codeblocks, plugin.note),
+						Some(Setting::ShowHiddenThings) => {
+							(&mut self.show_hidden_things, plugin.note)
+						}
+						Some(Setting::SpotifyControls) => (&mut self.spotify_controls, plugin.note),
+						Some(Setting::SpotifyCrack) => (&mut self.spotify_crack, plugin.note),
+						Some(Setting::SpotifyShareCommands) => {
+							(&mut self.spotify_share_commands, plugin.note)
+						}
+						Some(Setting::StartupTimings) => (&mut self.startup_timings, plugin.note),
+						Some(Setting::SuperReactionTweaks) => {
+							(&mut self.super_reaction_tweaks, plugin.note)
+						}
+						Some(Setting::ThemeAttributes) => (&mut self.theme_attributes, plugin.note),
+						Some(Setting::Translate) => (&mut self.translate, plugin.note),
+						Some(Setting::UnlockedAvatarZoom) => {
+							(&mut self.unlocked_avatar_zoom, plugin.note)
+						}
+						Some(Setting::Usrbg) => (&mut self.usrbg, plugin.note),
+						Some(Setting::ValidReply) => (&mut self.valid_reply, plugin.note),
+						Some(Setting::ValidUser) => (&mut self.valid_user, plugin.note),
+						Some(Setting::VcNarrator) => (&mut self.vc_narrator, plugin.note),
+						Some(Setting::VoiceDownload) => (&mut self.voice_download, plugin.note),
+						Some(Setting::VoiceMessages) => (&mut self.voice_messages, plugin.note),
+						Some(Setting::XsOverlay) => (&mut self.xs_overlay, plugin.note),
+						Some(Setting::YoutubeAdblock) => (&mut self.youtube_adblock, plugin.note),
 						// Unreachable while every variant is handled above. A new variant has to be
 						// wired to a real preference before it can reach this page.
 						None => continue,

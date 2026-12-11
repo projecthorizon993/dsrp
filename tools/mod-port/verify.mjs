@@ -77,9 +77,8 @@ export function verify(root) {
 		);
 	}
 
-	// 7. Planned entries must be visibly distinct from refusals, and must never carry a switch.
+	// 7. Planned entries must never carry a switch.
 	const planned = plugins.filter((p) => p.port === 'Planned');
-	if (!planned.length) fail('backlog-exists', 'no Planned entries, so the backlog is not being tracked');
 	for (const p of planned) {
 		if (p.setting) fail('planned-no-switch', `${p.id} is Planned but claims a switch`);
 	}

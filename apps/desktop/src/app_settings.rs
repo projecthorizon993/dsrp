@@ -61,6 +61,126 @@ impl Settings {
 			plain_folder_icon: ui.plain_folder_icon,
 			no_server_emojis: ui.no_server_emojis,
 			copy_emoji_markdown: ui.copy_emoji_markdown,
+			clear_urls: ui.clear_urls,
+			anonymise_file_names: ui.anonymise_file_names,
+			reverse_image_search: ui.reverse_image_search,
+			view_raw: ui.view_raw,
+			text_replace: ui.text_replace,
+			replace_google_search: ui.replace_google_search,
+			better_folders: ui.better_folders,
+			better_gif_picker: ui.better_gif_picker,
+			better_upload_button: ui.better_upload_button,
+			bigger_stream_preview: ui.bigger_stream_preview,
+			message_click_actions: ui.message_click_actions,
+			no_blocked_messages: ui.no_blocked_messages,
+			no_pending_count: ui.no_pending_count,
+			no_profile_themes: ui.no_profile_themes,
+			one_ping_per_dm: ui.one_ping_per_dm,
+			override_forum_defaults: ui.override_forum_defaults,
+			silent_typing: ui.silent_typing,
+			typing_tweaks: ui.typing_tweaks,
+			send_timestamps: ui.send_timestamps,
+			custom_commands: ui.custom_commands,
+			no_masked_url_paste: ui.no_masked_url_paste,
+			always_trust: ui.always_trust,
+			i_love_spam: ui.i_love_spam,
+			irc_colors: ui.irc_colors,
+			color_sighted: ui.color_sighted,
+			show_timeout_duration: ui.show_timeout_duration,
+			member_count: ui.member_count,
+			permissions_viewer: ui.permissions_viewer,
+			view_icons: ui.view_icons,
+			hide_attachments: ui.hide_attachments,
+			blur_nsfw: ui.blur_nsfw,
+			no_mosaic: ui.no_mosaic,
+			message_latency: ui.message_latency,
+			quick_mention: ui.quick_mention,
+			show_all_message_buttons: ui.show_all_message_buttons,
+			more_quick_reactions: ui.more_quick_reactions,
+			mention_avatars: ui.mention_avatars,
+			user_messages_pronouns: ui.user_messages_pronouns,
+			force_owner_crown: ui.force_owner_crown,
+			better_role_dot: ui.better_role_dot,
+			show_me_your_name: ui.show_me_your_name,
+			sort_friend_requests: ui.sort_friend_requests,
+			preview_message: ui.preview_message,
+			gif_paste: ui.gif_paste,
+			sticker_paste: ui.sticker_paste,
+			better_gif_alt_text: ui.better_gif_alt_text,
+			image_link: ui.image_link,
+			unsuppress_embeds: ui.unsuppress_embeds,
+			no_unblock_to_jump: ui.no_unblock_to_jump,
+			open_in_app: ui.open_in_app,
+			fake_profile_themes: ui.fake_profile_themes,
+			fav_emoji_first: ui.fav_emoji_first,
+			disable_call_idle: ui.disable_call_idle,
+			custom_idle: ui.custom_idle,
+			streamer_mode_on_stream: ui.streamer_mode_on_stream,
+			vc_double_click: ui.vc_double_click,
+			no_onboarding_delay: ui.no_onboarding_delay,
+			no_f_one: ui.no_f_one,
+			account_panel_server_profile: ui.account_panel_server_profile,
+			add_attachments: ui.add_attachments,
+			ar_rpc: ui.ar_rpc,
+			auto_dnd_while_playing: ui.auto_dnd_while_playing,
+			better_role_context: ui.better_role_context,
+			better_sessions: ui.better_sessions,
+			better_settings: ui.better_settings,
+			client_theme: ui.client_theme,
+			console_janitor: ui.console_janitor,
+			copy_file_contents: ui.copy_file_contents,
+			dearrow: ui.dearrow,
+			experiments: ui.experiments,
+			expression_cloner: ui.expression_cloner,
+			fix_spotify_embeds: ui.fix_spotify_embeds,
+			fix_youtube_embeds: ui.fix_youtube_embeds,
+			friend_invites: ui.friend_invites,
+			full_search_context: ui.full_search_context,
+			full_user_in_chatbox: ui.full_user_in_chatbox,
+			game_activity_toggle: ui.game_activity_toggle,
+			gif_provider_switcher: ui.gif_provider_switcher,
+			greet_sticker_picker: ui.greet_sticker_picker,
+			ignore_activities: ui.ignore_activities,
+			image_zoom: ui.image_zoom,
+			implicit_relationships: ui.implicit_relationships,
+			keep_current_channel: ui.keep_current_channel,
+			loading_quotes: ui.loading_quotes,
+			message_link_embeds: ui.message_link_embeds,
+			message_logger: ui.message_logger,
+			music_rich_presence: ui.music_rich_presence,
+			mutual_group_dms: ui.mutual_group_dms,
+			new_guild_settings: ui.new_guild_settings,
+			no_system_badge: ui.no_system_badge,
+			oneko: ui.oneko,
+			pause_invites_forever: ui.pause_invites_forever,
+			permission_free_will: ui.permission_free_will,
+			petpet: ui.petpet,
+			picture_in_picture: ui.picture_in_picture,
+			pin_dms: ui.pin_dms,
+			quick_reply: ui.quick_reply,
+			relationship_notifier: ui.relationship_notifier,
+			review_db: ui.review_db,
+			secret_ring_tone: ui.secret_ring_tone,
+			server_info: ui.server_info,
+			server_list_indicators: ui.server_list_indicators,
+			shiki_codeblocks: ui.shiki_codeblocks,
+			show_hidden_things: ui.show_hidden_things,
+			spotify_controls: ui.spotify_controls,
+			spotify_crack: ui.spotify_crack,
+			spotify_share_commands: ui.spotify_share_commands,
+			startup_timings: ui.startup_timings,
+			super_reaction_tweaks: ui.super_reaction_tweaks,
+			theme_attributes: ui.theme_attributes,
+			translate: ui.translate,
+			unlocked_avatar_zoom: ui.unlocked_avatar_zoom,
+			usrbg: ui.usrbg,
+			valid_reply: ui.valid_reply,
+			valid_user: ui.valid_user,
+			vc_narrator: ui.vc_narrator,
+			voice_download: ui.voice_download,
+			voice_messages: ui.voice_messages,
+			xs_overlay: ui.xs_overlay,
+			youtube_adblock: ui.youtube_adblock,
 			convert_emoticons: ui.convert_emoticons,
 			hide_title_bar: ui.hide_title_bar,
 			hide_window_decorations: ui.hide_window_decorations,
@@ -113,6 +233,126 @@ impl Settings {
 		ui.plain_folder_icon = value.plain_folder_icon;
 		ui.no_server_emojis = value.no_server_emojis;
 		ui.copy_emoji_markdown = value.copy_emoji_markdown;
+		ui.clear_urls = value.clear_urls;
+		ui.anonymise_file_names = value.anonymise_file_names;
+		ui.reverse_image_search = value.reverse_image_search;
+		ui.view_raw = value.view_raw;
+		ui.text_replace = value.text_replace;
+		ui.replace_google_search = value.replace_google_search;
+		ui.better_folders = value.better_folders;
+		ui.better_gif_picker = value.better_gif_picker;
+		ui.better_upload_button = value.better_upload_button;
+		ui.bigger_stream_preview = value.bigger_stream_preview;
+		ui.message_click_actions = value.message_click_actions;
+		ui.no_blocked_messages = value.no_blocked_messages;
+		ui.no_pending_count = value.no_pending_count;
+		ui.no_profile_themes = value.no_profile_themes;
+		ui.one_ping_per_dm = value.one_ping_per_dm;
+		ui.override_forum_defaults = value.override_forum_defaults;
+		ui.silent_typing = value.silent_typing;
+		ui.typing_tweaks = value.typing_tweaks;
+		ui.send_timestamps = value.send_timestamps;
+		ui.custom_commands = value.custom_commands;
+		ui.no_masked_url_paste = value.no_masked_url_paste;
+		ui.always_trust = value.always_trust;
+		ui.i_love_spam = value.i_love_spam;
+		ui.irc_colors = value.irc_colors;
+		ui.color_sighted = value.color_sighted;
+		ui.show_timeout_duration = value.show_timeout_duration;
+		ui.member_count = value.member_count;
+		ui.permissions_viewer = value.permissions_viewer;
+		ui.view_icons = value.view_icons;
+		ui.hide_attachments = value.hide_attachments;
+		ui.blur_nsfw = value.blur_nsfw;
+		ui.no_mosaic = value.no_mosaic;
+		ui.message_latency = value.message_latency;
+		ui.quick_mention = value.quick_mention;
+		ui.show_all_message_buttons = value.show_all_message_buttons;
+		ui.more_quick_reactions = value.more_quick_reactions;
+		ui.mention_avatars = value.mention_avatars;
+		ui.user_messages_pronouns = value.user_messages_pronouns;
+		ui.force_owner_crown = value.force_owner_crown;
+		ui.better_role_dot = value.better_role_dot;
+		ui.show_me_your_name = value.show_me_your_name;
+		ui.sort_friend_requests = value.sort_friend_requests;
+		ui.preview_message = value.preview_message;
+		ui.gif_paste = value.gif_paste;
+		ui.sticker_paste = value.sticker_paste;
+		ui.better_gif_alt_text = value.better_gif_alt_text;
+		ui.image_link = value.image_link;
+		ui.unsuppress_embeds = value.unsuppress_embeds;
+		ui.no_unblock_to_jump = value.no_unblock_to_jump;
+		ui.open_in_app = value.open_in_app;
+		ui.fake_profile_themes = value.fake_profile_themes;
+		ui.fav_emoji_first = value.fav_emoji_first;
+		ui.disable_call_idle = value.disable_call_idle;
+		ui.custom_idle = value.custom_idle;
+		ui.streamer_mode_on_stream = value.streamer_mode_on_stream;
+		ui.vc_double_click = value.vc_double_click;
+		ui.no_onboarding_delay = value.no_onboarding_delay;
+		ui.no_f_one = value.no_f_one;
+		ui.account_panel_server_profile = value.account_panel_server_profile;
+		ui.add_attachments = value.add_attachments;
+		ui.ar_rpc = value.ar_rpc;
+		ui.auto_dnd_while_playing = value.auto_dnd_while_playing;
+		ui.better_role_context = value.better_role_context;
+		ui.better_sessions = value.better_sessions;
+		ui.better_settings = value.better_settings;
+		ui.client_theme = value.client_theme;
+		ui.console_janitor = value.console_janitor;
+		ui.copy_file_contents = value.copy_file_contents;
+		ui.dearrow = value.dearrow;
+		ui.experiments = value.experiments;
+		ui.expression_cloner = value.expression_cloner;
+		ui.fix_spotify_embeds = value.fix_spotify_embeds;
+		ui.fix_youtube_embeds = value.fix_youtube_embeds;
+		ui.friend_invites = value.friend_invites;
+		ui.full_search_context = value.full_search_context;
+		ui.full_user_in_chatbox = value.full_user_in_chatbox;
+		ui.game_activity_toggle = value.game_activity_toggle;
+		ui.gif_provider_switcher = value.gif_provider_switcher;
+		ui.greet_sticker_picker = value.greet_sticker_picker;
+		ui.ignore_activities = value.ignore_activities;
+		ui.image_zoom = value.image_zoom;
+		ui.implicit_relationships = value.implicit_relationships;
+		ui.keep_current_channel = value.keep_current_channel;
+		ui.loading_quotes = value.loading_quotes;
+		ui.message_link_embeds = value.message_link_embeds;
+		ui.message_logger = value.message_logger;
+		ui.music_rich_presence = value.music_rich_presence;
+		ui.mutual_group_dms = value.mutual_group_dms;
+		ui.new_guild_settings = value.new_guild_settings;
+		ui.no_system_badge = value.no_system_badge;
+		ui.oneko = value.oneko;
+		ui.pause_invites_forever = value.pause_invites_forever;
+		ui.permission_free_will = value.permission_free_will;
+		ui.petpet = value.petpet;
+		ui.picture_in_picture = value.picture_in_picture;
+		ui.pin_dms = value.pin_dms;
+		ui.quick_reply = value.quick_reply;
+		ui.relationship_notifier = value.relationship_notifier;
+		ui.review_db = value.review_db;
+		ui.secret_ring_tone = value.secret_ring_tone;
+		ui.server_info = value.server_info;
+		ui.server_list_indicators = value.server_list_indicators;
+		ui.shiki_codeblocks = value.shiki_codeblocks;
+		ui.show_hidden_things = value.show_hidden_things;
+		ui.spotify_controls = value.spotify_controls;
+		ui.spotify_crack = value.spotify_crack;
+		ui.spotify_share_commands = value.spotify_share_commands;
+		ui.startup_timings = value.startup_timings;
+		ui.super_reaction_tweaks = value.super_reaction_tweaks;
+		ui.theme_attributes = value.theme_attributes;
+		ui.translate = value.translate;
+		ui.unlocked_avatar_zoom = value.unlocked_avatar_zoom;
+		ui.usrbg = value.usrbg;
+		ui.valid_reply = value.valid_reply;
+		ui.valid_user = value.valid_user;
+		ui.vc_narrator = value.vc_narrator;
+		ui.voice_download = value.voice_download;
+		ui.voice_messages = value.voice_messages;
+		ui.xs_overlay = value.xs_overlay;
+		ui.youtube_adblock = value.youtube_adblock;
 		ui.convert_emoticons = value.convert_emoticons;
 		ui.hide_title_bar = value.hide_title_bar;
 		ui.hide_window_decorations = value.hide_window_decorations;

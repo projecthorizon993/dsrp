@@ -2729,7 +2729,23 @@ fn capability_label(capability: Capability) -> &'static str {
 		Capability::Appearance => "Customize app colors, typography and control styling",
 		Capability::MessageEvents => "Read live message events and text in the active conversation",
 		Capability::SelectedMessage => "Read the message I choose for an action",
+		Capability::ContextMenus => "Add actions to user, channel, server and role menus",
+		Capability::InterfaceTweaks => "Change how parts of the interface look or behave",
+		Capability::InterfaceUi => "Replace the main panes with the plugin's own list of rows",
+		Capability::StartScreen => {
+			"Replace the start screen's logo and text with the plugin's images and text, on this device before sign-in"
+		}
+		Capability::LocalMessages => "Show a private message preview in the current conversation",
+		Capability::BackgroundEffects => {
+			"Change my notification and mute settings without asking each time"
+		}
+		Capability::MessageAlternatives => {
+			"Show alternative text with a switch back; with message events, read text coming into view in the open conversation"
+		}
 		Capability::Composer => "Read my draft and propose text changes",
+		Capability::ComposerStatus => {
+			"Read draft changes and display short status text beside the composer"
+		}
 		Capability::Storage => "Store up to 1 MiB of local data for this account",
 		Capability::AppContext => "Read my account and current conversation details",
 		Capability::AccountProfile => "Read my loaded profile, including biography and pronouns",
@@ -2811,6 +2827,9 @@ fn capability_label(capability: Capability) -> &'static str {
 		Capability::AppEvents => "Receive app lifecycle and navigation events while enabled",
 		Capability::DeletedMessages => {
 			"Keep loaded deleted messages in session memory while enabled"
+		}
+		Capability::ExternalNavigation => {
+			"Propose opening an external HTTPS link in the browser for approval"
 		}
 	}
 }

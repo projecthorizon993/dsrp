@@ -1,0 +1,832 @@
+[
+  {
+    "id": "accountPanelServerProfile",
+    "vencordName": "AccountPanelServerProfile",
+    "description": "Right click your account panel in the bottom left to view your profile in the current server"
+  },
+  {
+    "id": "addAttachments",
+    "vencordName": "AddAttachments",
+    "description": "Allows you to add new attachments while editing messages"
+  },
+  {
+    "id": "alwaysAnimate",
+    "vencordName": "AlwaysAnimate",
+    "description": "Animates anything that can be animated"
+  },
+  {
+    "id": "alwaysExpandRoles",
+    "vencordName": "AlwaysExpandRoles",
+    "description": "Always expands the role list in profile popouts"
+  },
+  {
+    "id": "alwaysTrust",
+    "vencordName": "AlwaysTrust",
+    "description": "Removes the annoying untrusted domain and suspicious file popup"
+  },
+  {
+    "id": "anonymiseFileNames",
+    "vencordName": "AnonymiseFileNames",
+    "description": "Anonymise uploaded file names"
+  },
+  {
+    "id": "arRPC.web",
+    "vencordName": "WebRichPresence (arRPC)",
+    "description": "Client plugin for arRPC to enable RPC on Discord Web (experimental)"
+  },
+  {
+    "id": "autoDndWhilePlaying.discordDesktop",
+    "vencordName": "AutoDNDWhilePlaying",
+    "description": "Automatically updates your online status (online, idle, dnd) when launching games"
+  },
+  {
+    "id": "betterFolders",
+    "vencordName": "BetterFolders",
+    "description": "Shows server folders on dedicated sidebar and adds folder related improvements"
+  },
+  {
+    "id": "betterGifAltText",
+    "vencordName": "BetterGifAltText",
+    "description": "Change GIF alt text from simply being 'GIF' to containing the gif tags / filename"
+  },
+  {
+    "id": "betterGifPicker",
+    "vencordName": "BetterGifPicker",
+    "description": "Makes the gif picker open the favourite category by default"
+  },
+  {
+    "id": "betterRoleContext",
+    "vencordName": "BetterRoleContext",
+    "description": "Adds options to copy role color / edit role / view role icon when right clicking roles in the user profile or in the member list"
+  },
+  {
+    "id": "betterRoleDot",
+    "vencordName": "BetterRoleDot",
+    "description": "Copy role colour on RoleDot (accessibility setting) click. Also allows using both RoleDot and coloured names simultaneously"
+  },
+  {
+    "id": "betterSessions",
+    "vencordName": "BetterSessions",
+    "description": "Enhances the sessions (devices) menu. Allows you to view exact timestamps, give each session a custom name, and receive notifications about new sessions."
+  },
+  {
+    "id": "betterSettings",
+    "vencordName": "BetterSettings",
+    "description": "Enhances your settings-menu-opening experience"
+  },
+  {
+    "id": "betterUploadButton",
+    "vencordName": "BetterUploadButton",
+    "description": "Upload with a single click, open menu with right click"
+  },
+  {
+    "id": "biggerStreamPreview",
+    "vencordName": "BiggerStreamPreview",
+    "description": "This plugin allows you to enlarge stream previews"
+  },
+  {
+    "id": "blurNsfw",
+    "vencordName": "BlurNSFW",
+    "description": "Blur attachments in NSFW channels until hovered"
+  },
+  {
+    "id": "callTimer",
+    "vencordName": "CallTimer",
+    "description": "Adds a timer to vcs"
+  },
+  {
+    "id": "characterCounter",
+    "vencordName": "CharacterCounter",
+    "description": "Adds a character counter to the chat input"
+  },
+  {
+    "id": "clearURLs",
+    "vencordName": "ClearURLs",
+    "description": "Automatically removes tracking elements from URLs you send"
+  },
+  {
+    "id": "clientTheme",
+    "vencordName": "ClientTheme",
+    "description": "Recreation of the old client theme experiment. Add a color to your Discord client theme"
+  },
+  {
+    "id": "colorSighted",
+    "vencordName": "ColorSighted",
+    "description": "Removes the colorblind-friendly icons from statuses, just like 2015-2017 Discord"
+  },
+  {
+    "id": "consoleJanitor",
+    "vencordName": "ConsoleJanitor",
+    "description": "Disables annoying console messages/errors"
+  },
+  {
+    "id": "consoleShortcuts",
+    "vencordName": "ConsoleShortcuts",
+    "description": "Adds shorter Aliases for many things on the window. Run `shortcutList` for a list."
+  },
+  {
+    "id": "copyEmojiMarkdown",
+    "vencordName": "CopyEmojiMarkdown",
+    "description": "Allows you to copy emojis as formatted string (<:blobcatcozy:1026533070955872337>)"
+  },
+  {
+    "id": "copyFileContents",
+    "vencordName": "CopyFileContents",
+    "description": "Adds a button to text file attachments to copy their contents"
+  },
+  {
+    "id": "copyStickerLinks",
+    "vencordName": "CopyStickerLinks",
+    "description": "Adds the ability to copy & open Sticker links"
+  },
+  {
+    "id": "copyUserURLs",
+    "vencordName": "CopyUserURLs",
+    "description": "Adds a 'Copy User URL' option to the user context menu."
+  },
+  {
+    "id": "crashHandler",
+    "vencordName": "CrashHandler",
+    "description": "Utility plugin for handling and possibly recovering from crashes without a restart"
+  },
+  {
+    "id": "customCommands",
+    "vencordName": "CustomCommands",
+    "description": "Allows you to create custom slash commands / tags"
+  },
+  {
+    "id": "customIdle",
+    "vencordName": "CustomIdle",
+    "description": "Allows you to set the time before Discord goes idle (or disable auto-idle)"
+  },
+  {
+    "id": "customRPC",
+    "vencordName": "CustomRPC",
+    "description": "Add a fully customisable Rich Presence (Game status) to your Discord profile"
+  },
+  {
+    "id": "dearrow",
+    "vencordName": "Dearrow",
+    "description": "Makes YouTube embed titles and thumbnails less sensationalist, powered by Dearrow"
+  },
+  {
+    "id": "decor",
+    "vencordName": "Decor",
+    "description": "Create and use your own custom avatar decorations, or pick your favorite from the presets."
+  },
+  {
+    "id": "devCompanion.dev",
+    "vencordName": "DevCompanion",
+    "description": "Dev Companion Plugin"
+  },
+  {
+    "id": "disableCallIdle",
+    "vencordName": "DisableCallIdle",
+    "description": "Disables automatically getting kicked from a DM voice call after 3 minutes and being moved to an AFK voice channel."
+  },
+  {
+    "id": "dontRoundMyTimestamps",
+    "vencordName": "DontRoundMyTimestamps",
+    "description": "Always rounds relative timestamps down, so 7.6y becomes 7y instead of 8y"
+  },
+  {
+    "id": "experiments",
+    "vencordName": "Experiments",
+    "description": "Enable Access to Experiments & other dev-only features in Discord!"
+  },
+  {
+    "id": "expressionCloner",
+    "vencordName": "ExpressionCloner",
+    "description": "Allows you to clone Emotes & Stickers to your own server (right click them)"
+  },
+  {
+    "id": "f8break",
+    "vencordName": "F8Break",
+    "description": "Pause the client when you press F8 with DevTools (+ breakpoints) open."
+  },
+  {
+    "id": "fakeNitro",
+    "vencordName": "FakeNitro",
+    "description": "Allows you to send fake emojis/stickers, use nitro themes, and stream in nitro quality"
+  },
+  {
+    "id": "fakeProfileThemes",
+    "vencordName": "FakeProfileThemes",
+    "description": "Allows profile theming by hiding the colors in your bio thanks to invisible 3y3 encoding"
+  },
+  {
+    "id": "favEmojiFirst",
+    "vencordName": "FavoriteEmojiFirst",
+    "description": "Puts your favorite emoji first in the emoji autocomplete."
+  },
+  {
+    "id": "fixCodeblockGap",
+    "vencordName": "FixCodeblockGap",
+    "description": "Removes the gap between codeblocks and text below it"
+  },
+  {
+    "id": "fixImagesQuality",
+    "vencordName": "FixImagesQuality",
+    "description": "Improves quality of images by loading them at their original resolution"
+  },
+  {
+    "id": "fixSpotifyEmbeds.desktop",
+    "vencordName": "FixSpotifyEmbeds",
+    "description": "Fixes spotify embeds being incredibly loud by letting you customise the volume"
+  },
+  {
+    "id": "fixYoutubeEmbeds.desktop",
+    "vencordName": "FixYoutubeEmbeds",
+    "description": "Bypasses youtube videos being blocked from display on Discord (for example by UMG)"
+  },
+  {
+    "id": "forceOwnerCrown",
+    "vencordName": "ForceOwnerCrown",
+    "description": "Force the owner crown next to usernames even if the server is large."
+  },
+  {
+    "id": "friendInvites",
+    "vencordName": "FriendInvites",
+    "description": "Create and manage friend invite links via slash commands (/create friend invite, /view friend invites, /revoke friend invites)."
+  },
+  {
+    "id": "fullSearchContext",
+    "vencordName": "FullSearchContext",
+    "description": "Makes the message context menu in message search results have all options you'd expect"
+  },
+  {
+    "id": "fullUserInChatbox",
+    "vencordName": "FullUserInChatbox",
+    "description": "Makes the user mention in the chatbox have more functionalities, like left/right clicking"
+  },
+  {
+    "id": "gameActivityToggle",
+    "vencordName": "GameActivityToggle",
+    "description": "Adds a button next to the mic and deafen button to toggle game activity. Right click it to toggle Spotify activity."
+  },
+  {
+    "id": "gifPaste",
+    "vencordName": "GifPaste",
+    "description": "Makes picking a gif in the gif picker insert a link into the chatbox instead of instantly sending it"
+  },
+  {
+    "id": "gifProviderSwitcher",
+    "vencordName": "GifProviderSwitcher",
+    "description": "Allows you to use Tenor or Giphy GIF search instead of Klipy"
+  },
+  {
+    "id": "greetStickerPicker",
+    "vencordName": "GreetStickerPicker",
+    "description": "Allows you to use any greet sticker instead of only the random one by right-clicking the 'Wave to say hi!' button"
+  },
+  {
+    "id": "hideAttachments",
+    "vencordName": "HideMedia",
+    "description": "Hide attachments and embeds for individual messages via hover button"
+  },
+  {
+    "id": "ignoreActivities",
+    "vencordName": "IgnoreActivities",
+    "description": "Ignore activities from showing up on your status ONLY. You can configure which ones are specifically ignored from the Registered Games and Activities tabs, or use the general settings below"
+  },
+  {
+    "id": "iLoveSpam",
+    "vencordName": "iLoveSpam",
+    "description": "Do not hide messages from 'likely spammers'"
+  },
+  {
+    "id": "imageFilename",
+    "vencordName": "ImageFilename",
+    "description": "Display the file name of images & GIFs as a tooltip when hovering over them"
+  },
+  {
+    "id": "imageLink",
+    "vencordName": "ImageLink",
+    "description": "Never hide image links in messages, even if it's the only content"
+  },
+  {
+    "id": "imageZoom",
+    "vencordName": "ImageZoom",
+    "description": "Lets you zoom in to images and gifs. Use scroll wheel to zoom in and shift + scroll wheel to increase lens radius / size"
+  },
+  {
+    "id": "implicitRelationships",
+    "vencordName": "ImplicitRelationships",
+    "description": "Shows your implicit relationships in the Friends tab."
+  },
+  {
+    "id": "ircColors",
+    "vencordName": "IrcColors",
+    "description": "Makes username colors in chat unique, like in IRC clients"
+  },
+  {
+    "id": "keepCurrentChannel",
+    "vencordName": "KeepCurrentChannel",
+    "description": "Attempt to navigate to the channel you were in before switching accounts or loading Discord."
+  },
+  {
+    "id": "loadingQuotes",
+    "vencordName": "LoadingQuotes",
+    "description": "Replace Discords loading quotes"
+  },
+  {
+    "id": "memberCount",
+    "vencordName": "MemberCount",
+    "description": "Shows the number of online members, total members, and users in voice channels on the server — in the member list and tooltip."
+  },
+  {
+    "id": "mentionAvatars",
+    "vencordName": "MentionAvatars",
+    "description": "Shows user avatars and role icons inside mentions"
+  },
+  {
+    "id": "messageClickActions",
+    "vencordName": "MessageClickActions",
+    "description": "Hold Backspace and click to delete, double click to edit/reply"
+  },
+  {
+    "id": "messageLatency",
+    "vencordName": "MessageLatency",
+    "description": "Displays an indicator for messages that took ≥n seconds to send"
+  },
+  {
+    "id": "messageLinkEmbeds",
+    "vencordName": "MessageLinkEmbeds",
+    "description": "Adds a preview to messages that link another message"
+  },
+  {
+    "id": "messageLogger",
+    "vencordName": "MessageLogger",
+    "description": "Temporarily logs deleted and edited messages."
+  },
+  {
+    "id": "moreQuickReactions",
+    "vencordName": "MoreQuickReactions",
+    "description": "Increases the number of reactions available in the Quick React hover menu"
+  },
+  {
+    "id": "musicRichPresence",
+    "vencordName": "MusicRichPresence",
+    "description": "Rich Presence for Last.FM/Listenbrainz"
+  },
+  {
+    "id": "mutualGroupDMs",
+    "vencordName": "MutualGroupDMs",
+    "description": "Shows mutual group dms in profiles"
+  },
+  {
+    "id": "newGuildSettings",
+    "vencordName": "NewGuildSettings",
+    "description": "Automatically mute new servers and change various other settings upon joining"
+  },
+  {
+    "id": "noBlockedMessages",
+    "vencordName": "NoBlockedMessages",
+    "description": "Hides all blocked/ignored messages from chat completely"
+  },
+  {
+    "id": "noDeepLinks.web",
+    "vencordName": "DisableDeepLinks",
+    "description": "Disables Discord's stupid deep linking feature which tries to force you to use their Desktop App"
+  },
+  {
+    "id": "noDevtoolsWarning",
+    "vencordName": "NoDevtoolsWarning",
+    "description": "Disables the 'HOLD UP' banner in the console. As a side effect, also prevents Discord from hiding your token, which prevents random logouts."
+  },
+  {
+    "id": "noF1",
+    "vencordName": "NoF1",
+    "description": "Disables F1 help bind."
+  },
+  {
+    "id": "noMaskedUrlPaste",
+    "vencordName": "NoMaskedUrlPaste",
+    "description": "Pasting a link while having text selected will not paste as masked URL"
+  },
+  {
+    "id": "noMiddleClickPaste",
+    "vencordName": "NoMiddleClickPaste",
+    "description": "Disable Linux middle-click paste - Linux only"
+  },
+  {
+    "id": "noMosaic",
+    "vencordName": "NoMosaic",
+    "description": "Removes Discord image mosaic"
+  },
+  {
+    "id": "noOnboardingDelay",
+    "vencordName": "NoOnboardingDelay",
+    "description": "Skips the slow and annoying onboarding delay"
+  },
+  {
+    "id": "noPendingCount",
+    "vencordName": "NoPendingCount",
+    "description": "Removes the ping count of incoming friend requests, message requests, and nitro offers."
+  },
+  {
+    "id": "noProfileThemes",
+    "vencordName": "NoProfileThemes",
+    "description": "Completely removes Nitro profile themes from everyone but yourself"
+  },
+  {
+    "id": "noReplyMention",
+    "vencordName": "NoReplyMention",
+    "description": "Disables reply pings by default"
+  },
+  {
+    "id": "noServerEmojis",
+    "vencordName": "NoServerEmojis",
+    "description": "Do not show server emojis in the autocomplete menu."
+  },
+  {
+    "id": "noSystemBadge.discordDesktop",
+    "vencordName": "NoSystemBadge",
+    "description": "Disables the taskbar and system tray unread count badge."
+  },
+  {
+    "id": "notificationVolume",
+    "vencordName": "NotificationVolume",
+    "description": "Save your ears and set a separate volume for notifications and in-app sounds"
+  },
+  {
+    "id": "noTypingAnimation",
+    "vencordName": "NoTypingAnimation",
+    "description": "Disables the CPU-intensive typing dots animation"
+  },
+  {
+    "id": "noUnblockToJump",
+    "vencordName": "NoUnblockToJump",
+    "description": "Allows you to jump to messages of blocked or ignored users and likely spammers without unblocking them"
+  },
+  {
+    "id": "oneko",
+    "vencordName": "oneko",
+    "description": "cat follow mouse (real)"
+  },
+  {
+    "id": "onePingPerDM",
+    "vencordName": "OnePingPerDM",
+    "description": "If unread messages are sent by a user in DMs multiple times, you'll only receive one audio ping. Read the messages to reset the limit"
+  },
+  {
+    "id": "openInApp",
+    "vencordName": "OpenInApp",
+    "description": "Open links in their respective apps instead of your browser"
+  },
+  {
+    "id": "overrideForumDefaults",
+    "vencordName": "OverrideForumDefaults",
+    "description": "Allows you to override default forum layout/sort order. you can still change it on a per-channel basis"
+  },
+  {
+    "id": "pauseInvitesForever",
+    "vencordName": "PauseInvitesForever",
+    "description": "Brings back the option to pause invites indefinitely that stupit Discord removed."
+  },
+  {
+    "id": "permissionFreeWill",
+    "vencordName": "PermissionFreeWill",
+    "description": "Disables the client-side restrictions for channel permission management."
+  },
+  {
+    "id": "permissionsViewer",
+    "vencordName": "PermissionsViewer",
+    "description": "View the permissions a user or channel has, and the roles of a server"
+  },
+  {
+    "id": "petpet",
+    "vencordName": "petpet",
+    "description": "Adds a /petpet slash command to create headpet gifs from any image"
+  },
+  {
+    "id": "pictureInPicture",
+    "vencordName": "PictureInPicture",
+    "description": "Adds picture in picture to videos (next to the Download button)"
+  },
+  {
+    "id": "pinDms",
+    "vencordName": "PinDMs",
+    "description": "Allows you to pin private channels to the top of your DM list. To pin/unpin or re-order pins, right click DMs"
+  },
+  {
+    "id": "plainFolderIcon",
+    "vencordName": "PlainFolderIcon",
+    "description": "Dont show the small guild icons in folders"
+  },
+  {
+    "id": "platformIndicators",
+    "vencordName": "PlatformIndicators",
+    "description": "Adds platform indicators (Desktop, Mobile, Web...) to users"
+  },
+  {
+    "id": "previewMessage",
+    "vencordName": "PreviewMessage",
+    "description": "Lets you preview your message before sending it."
+  },
+  {
+    "id": "quickMention",
+    "vencordName": "QuickMention",
+    "description": "Adds a quick mention button to the message actions bar"
+  },
+  {
+    "id": "quickReply",
+    "vencordName": "QuickReply",
+    "description": "Reply to (ctrl + up/down) and edit (ctrl + shift + up/down) messages via keybinds"
+  },
+  {
+    "id": "reactErrorDecoder",
+    "vencordName": "ReactErrorDecoder",
+    "description": "Replaces \"Minified React Error\" with the actual error."
+  },
+  {
+    "id": "readAllNotificationsButton",
+    "vencordName": "ReadAllNotificationsButton",
+    "description": "Read all server notifications with a single button click!"
+  },
+  {
+    "id": "relationshipNotifier",
+    "vencordName": "RelationshipNotifier",
+    "description": "Notifies you when a friend, group chat, or server removes you."
+  },
+  {
+    "id": "replaceGoogleSearch",
+    "vencordName": "ReplaceGoogleSearch",
+    "description": "Replaces the Google search with different Engine(s)"
+  },
+  {
+    "id": "replyTimestamp",
+    "vencordName": "ReplyTimestamp",
+    "description": "Shows a timestamp on replied-message previews"
+  },
+  {
+    "id": "revealAllSpoilers",
+    "vencordName": "RevealAllSpoilers",
+    "description": "Reveal all spoilers in a message by Ctrl-clicking a spoiler, or in the chat with Ctrl+Shift-click"
+  },
+  {
+    "id": "reverseImageSearch",
+    "vencordName": "ReverseImageSearch",
+    "description": "Adds ImageSearch to image context menus"
+  },
+  {
+    "id": "reviewDB",
+    "vencordName": "ReviewDB",
+    "description": "Review other users (Adds a new settings to profiles)"
+  },
+  {
+    "id": "roleColorEverywhere",
+    "vencordName": "RoleColorEverywhere",
+    "description": "Adds the top role color anywhere possible"
+  },
+  {
+    "id": "secretRingTone",
+    "vencordName": "SecretRingToneEnabler",
+    "description": "Always play the secret version of the discord ringtone (except during special ringtone events)"
+  },
+  {
+    "id": "sendTimestamps",
+    "vencordName": "SendTimestamps",
+    "description": "Send timestamps easily via chat box button & text shortcuts. Read the extended description!"
+  },
+  {
+    "id": "serverInfo",
+    "vencordName": "ServerInfo",
+    "description": "Allows you to view info about a server"
+  },
+  {
+    "id": "serverListIndicators",
+    "vencordName": "ServerListIndicators",
+    "description": "Add online friend count or server count in the server list"
+  },
+  {
+    "id": "shikiCodeblocks.desktop",
+    "vencordName": "ShikiCodeblocks",
+    "description": "Brings vscode-style codeblocks into Discord, powered by Shiki"
+  },
+  {
+    "id": "showAllMessageButtons",
+    "vencordName": "ShowAllMessageButtons",
+    "description": "Always show all message buttons no matter if you are holding the shift key or not."
+  },
+  {
+    "id": "showConnections",
+    "vencordName": "ShowConnections",
+    "description": "Show connected accounts in user popouts"
+  },
+  {
+    "id": "showHiddenChannels",
+    "vencordName": "ShowHiddenChannels",
+    "description": "Show channels that you do not have access to view."
+  },
+  {
+    "id": "showHiddenThings",
+    "vencordName": "ShowHiddenThings",
+    "description": "Displays various hidden & moderator-only things regardless of permissions."
+  },
+  {
+    "id": "showMeYourName",
+    "vencordName": "ShowMeYourName",
+    "description": "Display usernames next to nicks, or no nicks at all"
+  },
+  {
+    "id": "showTimeoutDuration",
+    "vencordName": "ShowTimeoutDuration",
+    "description": "Shows how much longer a user's timeout will last, either in the timeout icon tooltip or next to it"
+  },
+  {
+    "id": "silentMessageToggle",
+    "vencordName": "SilentMessageToggle",
+    "description": "Adds a button to the chat bar to toggle sending a silent message."
+  },
+  {
+    "id": "silentTyping",
+    "vencordName": "SilentTyping",
+    "description": "Hide that you are typing"
+  },
+  {
+    "id": "sortFriendRequests",
+    "vencordName": "SortFriendRequests",
+    "description": "Sorts friend requests by date of receipt"
+  },
+  {
+    "id": "spotifyControls",
+    "vencordName": "SpotifyControls",
+    "description": "Adds a Spotify player above the account panel"
+  },
+  {
+    "id": "spotifyCrack",
+    "vencordName": "SpotifyCrack",
+    "description": "Free listen along, no auto-pausing in voice chat, and allows activity to continue playing when idling"
+  },
+  {
+    "id": "spotifyShareCommands",
+    "vencordName": "SpotifyShareCommands",
+    "description": "Share your current Spotify track, album or artist via slash command (/track, /album, /artist)"
+  },
+  {
+    "id": "startupTimings",
+    "vencordName": "StartupTimings",
+    "description": "Adds Startup Timings to the Settings menu"
+  },
+  {
+    "id": "stickerPaste",
+    "vencordName": "StickerPaste",
+    "description": "Makes picking a sticker in the sticker picker insert it into the chatbox instead of instantly sending"
+  },
+  {
+    "id": "streamerModeOnStream",
+    "vencordName": "StreamerModeOnStream",
+    "description": "Automatically enables streamer mode when you start streaming in Discord"
+  },
+  {
+    "id": "superReactionTweaks",
+    "vencordName": "SuperReactionTweaks",
+    "description": "Customize the limit of Super Reactions playing at once, and super react by default"
+  },
+  {
+    "id": "textReplace",
+    "vencordName": "TextReplace",
+    "description": "Replace text in your messages. You can find pre-made rules in the #textreplace-rules channel in Vencord's Server"
+  },
+  {
+    "id": "themeAttributes",
+    "vencordName": "ThemeAttributes",
+    "description": "Adds data attributes to various elements for theming purposes"
+  },
+  {
+    "id": "translate",
+    "vencordName": "Translate",
+    "description": "Translate messages with Google Translate, DeepL or Kagi."
+  },
+  {
+    "id": "typingIndicator",
+    "vencordName": "TypingIndicator",
+    "description": "Adds an indicator if someone is typing on a channel."
+  },
+  {
+    "id": "typingTweaks",
+    "vencordName": "TypingTweaks",
+    "description": "Show avatars and role colours in the typing indicator"
+  },
+  {
+    "id": "unindent",
+    "vencordName": "Unindent",
+    "description": "Trims leading indentation from codeblocks"
+  },
+  {
+    "id": "unlockedAvatarZoom",
+    "vencordName": "UnlockedAvatarZoom",
+    "description": "Allows you to zoom in further in the image crop tool when changing your avatar"
+  },
+  {
+    "id": "unsuppressEmbeds",
+    "vencordName": "UnsuppressEmbeds",
+    "description": "Allows you to unsuppress embeds in messages"
+  },
+  {
+    "id": "userMessagesPronouns",
+    "vencordName": "UserMessagesPronouns",
+    "description": "Adds pronouns to chat user messages"
+  },
+  {
+    "id": "userVoiceShow",
+    "vencordName": "UserVoiceShow",
+    "description": "Shows an indicator when a user is in a Voice Channel"
+  },
+  {
+    "id": "usrbg",
+    "vencordName": "USRBG",
+    "description": "Displays user banners from USRBG, allowing anyone to get a banner without Nitro"
+  },
+  {
+    "id": "validReply",
+    "vencordName": "ValidReply",
+    "description": "Fixes \"Message could not be loaded\" upon hovering over the reply"
+  },
+  {
+    "id": "validUser",
+    "vencordName": "ValidUser",
+    "description": "Fix mentions for unknown users showing up as '@unknown-user' (hover over a mention to fix it)"
+  },
+  {
+    "id": "vcDoubleClick",
+    "vencordName": "VoiceChatDoubleClick",
+    "description": "Join voice chats via double click instead of single click"
+  },
+  {
+    "id": "vcNarrator",
+    "vencordName": "VcNarrator",
+    "description": "Announces when users join, leave, or move voice channels via narrator"
+  },
+  {
+    "id": "vencordToolbox",
+    "vencordName": "VencordToolbox",
+    "description": "Adds a button to the titlebar that houses Vencord quick actions"
+  },
+  {
+    "id": "viewIcons",
+    "vencordName": "ViewIcons",
+    "description": "Makes avatars and banners in user profiles clickable, adds View Icon/Banner/Avatar Decoration entries in the user, server and group channel context menu."
+  },
+  {
+    "id": "viewRaw",
+    "vencordName": "ViewRaw",
+    "description": "Copy and view the raw content/data of any message, channel or guild"
+  },
+  {
+    "id": "voiceDownload",
+    "vencordName": "VoiceDownload",
+    "description": "Adds a download to voice messages. (Opens a new browser tab)"
+  },
+  {
+    "id": "voiceMessages",
+    "vencordName": "VoiceMessages",
+    "description": "Allows you to send voice messages like on mobile. To do so, right click the upload button and click Send Voice Message"
+  },
+  {
+    "id": "volumeBooster",
+    "vencordName": "VolumeBooster",
+    "description": "Allows you to set the user and stream volume above the default maximum"
+  },
+  {
+    "id": "webContextMenus.web",
+    "vencordName": "WebContextMenus",
+    "description": "Re-adds context menus missing in the web version of Discord: Links & Images (Copy/Open Link/Image), Text Area (Copy, Cut, Paste, SpellCheck)"
+  },
+  {
+    "id": "webKeybinds.web",
+    "vencordName": "WebKeybinds",
+    "description": "Re-adds keybinds missing in the web version of Discord. Only works fully on Vesktop/Legcord, not inside your browser"
+  },
+  {
+    "id": "webPWA.browser",
+    "vencordName": "WebPWA",
+    "description": "Makes Discord installable as an App (PWA). Enables notification badges, global key-binds and Discord's custom title bar."
+  },
+  {
+    "id": "webScreenShare.browser",
+    "vencordName": "WebScreenShare",
+    "description": "Adds a screenshare options menu. Allows for changing resolution, framerate, encoding hints, and system audio settings."
+  },
+  {
+    "id": "webScreenShareFixes.web",
+    "vencordName": "WebScreenShareFixes",
+    "description": "Removes 2500kbps bitrate cap on chromium and vesktop clients and fixes CPU usage growing endlessly while screensharing."
+  },
+  {
+    "id": "whoReacted",
+    "vencordName": "WhoReacted",
+    "description": "Renders the avatars of users who reacted to a message"
+  },
+  {
+    "id": "xsOverlay",
+    "vencordName": "XSOverlay",
+    "description": "Forwards discord notifications to XSOverlay, for easy viewing in VR"
+  },
+  {
+    "id": "youtubeAdblock.desktop",
+    "vencordName": "YoutubeAdblock",
+    "description": "Block ads in YouTube embeds and the WatchTogether activity via AdGuard"
+  }
+]

@@ -9,7 +9,7 @@ use std::{
 	time::{Duration, Instant},
 };
 
-const LIMIT: u64 = 100 * 1024 * 1024;
+const LIMIT: u64 = 1024 * 1024 * 1024;
 const FAILED: &str = "This video could not be converted for playback";
 
 /// Recoverable native format failures, including sources that need bounded downscaling.

@@ -119,8 +119,8 @@ impl Video {
 		ctx: &eframe::egui::Context,
 		demo: bool,
 	) -> Result<(), &'static str> {
-		if !attachment.is_video() || attachment.size == 0 || attachment.size > 100 * 1024 * 1024 {
-			return Err("Video preview limit: 100 MiB");
+		if !attachment.is_video() || attachment.size == 0 || attachment.size > 1024 * 1024 * 1024 {
+			return Err("Video preview limit: 1 GiB");
 		}
 		let url = if demo {
 			None
@@ -461,7 +461,7 @@ mod tests {
 	#[ignore = "SEREIN_VIDEO_SAMPLE supplies an offline clip; opens muted local output"]
 	fn local_video_keeps_up_with_realtime() {
 		let path = std::env::var("SEREIN_VIDEO_SAMPLE").expect("SEREIN_VIDEO_SAMPLE path");
-		assert!(std::fs::metadata(&path).unwrap().len() <= 100 * 1024 * 1024);
+		assert!(std::fs::metadata(&path).unwrap().len() <= 1024 * 1024 * 1024);
 		let bytes = std::fs::read(path).unwrap();
 		let session = Arc::new(Session::new(0.));
 		let worker_session = session.clone();

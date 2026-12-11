@@ -11,6 +11,8 @@ use std::{
 	time::{Duration, Instant},
 };
 
+use crate::{video_codec::Codec, video_reorder::Window};
+
 /// Users whose decoder hit undecodable data; the transport turns these into keyframe requests.
 pub(crate) type Lost = Arc<Mutex<Vec<u64>>>;
 
@@ -21,7 +23,7 @@ pub const MAX_SOURCES: usize = 16;
 /// Decoders kept alive at once; each holds reference pictures for one remote user.
 const MAX_DECODERS: usize = 8;
 const QUEUE_BYTES: usize = 16 * 1024 * 1024;
-const MAX_WIDTH: u32 = 3840;
+pub(crate) const MAX_WIDTH: u32 = 3840;
 const MAX_PIXELS: u64 = 3840 * 2160;
 const START_CODE: [u8; 4] = [0, 0, 0, 1];
 const MAX_DECODE_AGE: Duration = Duration::from_millis(150);
@@ -99,50 +101,20 @@ enum Decode {
 /// True when the cleartext Annex-B access unit carries both an SPS and a PPS, so a freshly
 /// created decoder can start from it.
 pub(crate) fn has_parameter_sets(frame: &[u8]) -> bool {
-	let (mut sps, mut pps) = (false, false);
-	let mut at = 0;
-	while at + 4 <= frame.len() {
-		let size = if frame[at..].starts_with(&[0, 0, 0, 1]) {
-			4
-		} else if frame[at..].starts_with(&[0, 0, 1]) {
-			3
-		} else {
-			at += 1;
-			continue;
-		};
-		match frame.get(at + size).map(|nal| nal & 0x1f) {
-			Some(7) => sps = true,
-			Some(8) => pps = true,
-			_ => {}
-		}
-		at += size;
-	}
-	sps && pps
+	Codec::H264.has_parameter_sets(frame)
 }
 
 /// True when the cleartext Annex-B access unit carries an IDR slice.
 pub(crate) fn is_keyframe(frame: &[u8]) -> bool {
-	let mut at = 0;
-	while at + 4 <= frame.len() {
-		let size = if frame[at..].starts_with(&[0, 0, 0, 1]) {
-			4
-		} else if frame[at..].starts_with(&[0, 0, 1]) {
-			3
-		} else {
-			at += 1;
-			continue;
-		};
-		if frame.get(at + size).is_some_and(|nal| nal & 0x1f == 5) {
-			return true;
-		}
-		at += size;
-	}
-	false
+	Codec::H264.is_keyframe(frame)
 }
 
-/// Reassembles RTP payloads of one SSRC into Annex-B access units (single NAL, STAP-A, FU-A).
+/// Reassembles ordered RTP payloads of one SSRC into access units (H.264, H.265, AV1).
 #[derive(Default)]
 pub(crate) struct Assembler {
+	codec: Codec,
+	fragment_header: Option<[u8; 2]>,
+	av1: crate::video_av1::Fragments,
 	timestamp: u32,
 	next_sequence: Option<u16>,
 	frame: Vec<u8>,
@@ -151,12 +123,9 @@ pub(crate) struct Assembler {
 	started: bool,
 	// Preserve loss across frame resets until Receivers schedules recovery.
 	lost: bool,
-	// Only packets of the current picture; the next timestamp expires missing fragments.
-	pending: Vec<(u16, bool, Vec<u8>)>,
-	pending_bytes: usize,
 }
 impl Assembler {
-	/// Feed one packet; returns a complete access unit when the marker closes an intact frame.
+	/// Feed one ordered packet; returns a complete access unit when the marker closes an intact frame.
 	pub fn push(
 		&mut self,
 		sequence: u16,
@@ -164,54 +133,19 @@ impl Assembler {
 		marker: bool,
 		payload: &[u8],
 	) -> Option<Vec<u8>> {
-		if let Some(expected) = self.next_sequence {
-			let distance = sequence.wrapping_sub(expected);
-			if distance >= 32768 {
-				return None;
-			} // Duplicate or late retransmission.
-			if distance != 0 && self.started && timestamp == self.timestamp {
-				if self.pending.iter().any(|(seq, _, _)| *seq == sequence) {
-					return None;
-				}
-				if distance < 128
-					&& self.pending.len() < 128
-					&& payload.len() <= 4096
-					&& self.pending_bytes + payload.len() <= 256 * 1024
-				{
-					self.pending_bytes += payload.len();
-					self.pending.push((sequence, marker, payload.to_vec()));
-					return None;
-				}
-				self.pending.clear();
-				self.pending_bytes = 0;
+		// Empty RTP payloads are padding/keepalives, not video access units. They
+		// consume a sequence number but have no picture timestamp or marker semantics.
+		if payload.is_empty() {
+			if self
+				.next_sequence
+				.is_some_and(|expected| expected != sequence)
+			{
+				self.broken = true;
+				self.lost = true;
 			}
+			self.next_sequence = Some(sequence.wrapping_add(1));
+			return None;
 		}
-		if timestamp != self.timestamp {
-			self.pending.clear();
-			self.pending_bytes = 0;
-		}
-		let mut complete = self.push_ordered(sequence, timestamp, marker, payload);
-		while complete.is_none() {
-			let Some(index) = self
-				.pending
-				.iter()
-				.position(|(seq, _, _)| Some(*seq) == self.next_sequence)
-			else {
-				break;
-			};
-			let (seq, marker, payload) = self.pending.swap_remove(index);
-			self.pending_bytes -= payload.len();
-			complete = self.push_ordered(seq, timestamp, marker, &payload);
-		}
-		complete
-	}
-	fn push_ordered(
-		&mut self,
-		sequence: u16,
-		timestamp: u32,
-		marker: bool,
-		payload: &[u8],
-	) -> Option<Vec<u8>> {
 		if self.started && timestamp != self.timestamp {
 			// A new picture started before the previous marker arrived: drop the partial one.
 			self.lost = true;
@@ -229,7 +163,7 @@ impl Assembler {
 			self.broken = true;
 		}
 		self.next_sequence = Some(sequence.wrapping_add(1));
-		if !self.broken && self.append(payload).is_err() {
+		if !self.broken && self.append(payload, marker).is_err() {
 			self.broken = true;
 		}
 		self.lost |= self.broken;
@@ -249,6 +183,8 @@ impl Assembler {
 			self.frame = Vec::new();
 		}
 		self.fragmenting = false;
+		self.fragment_header = None;
+		self.av1.clear();
 		self.broken = false;
 	}
 	fn extend(&mut self, parts: &[&[u8]]) -> Result<(), ()> {
@@ -266,7 +202,15 @@ impl Assembler {
 		}
 		Ok(())
 	}
-	fn append(&mut self, payload: &[u8]) -> Result<(), ()> {
+	fn append(&mut self, payload: &[u8], marker: bool) -> Result<(), ()> {
+		if self.codec == Codec::Av1 {
+			self.av1.append(payload, marker, &mut self.frame)?;
+			self.fragmenting = self.av1.pending();
+			return Ok(());
+		}
+		if self.codec == Codec::H265 {
+			return self.append_h265(payload);
+		}
 		let Some(&indicator) = payload.first() else {
 			return Err(());
 		};
@@ -318,12 +262,79 @@ impl Assembler {
 			_ => Err(()),
 		}
 	}
+	/// RFC 7798 single-layer SRST, without DONL (the WebRTC packetization mode).
+	fn append_h265(&mut self, payload: &[u8]) -> Result<(), ()> {
+		let header = payload.get(..2).ok_or(())?;
+		// Reject forbidden bits, layered streams and invalid temporal IDs.
+		if header[0] & 0x81 != 0 || header[1] >> 3 != 0 || header[1] & 7 == 0 {
+			return Err(());
+		}
+		match (header[0] >> 1) & 63 {
+			0..=47 if !self.fragmenting => self.extend(&[&START_CODE, payload]),
+			48 if !self.fragmenting => {
+				let mut at = 2;
+				let mut count = 0;
+				while at < payload.len() {
+					let length = payload.get(at..at + 2).ok_or(())?;
+					let size = usize::from(u16::from_be_bytes([length[0], length[1]]));
+					at += 2;
+					let nal = payload
+						.get(at..at + size)
+						.filter(|nal| nal.len() >= 2)
+						.ok_or(())?;
+					if nal[0] & 0x81 != 0
+						|| nal[1] >> 3 != 0
+						|| nal[1] & 7 == 0 || (nal[0] >> 1) & 63 >= 48
+					{
+						return Err(());
+					}
+					self.extend(&[&START_CODE, nal])?;
+					at += size;
+					count += 1;
+				}
+				(count >= 2).then_some(()).ok_or(())
+			}
+			49 if payload.len() >= 4 => {
+				let fu = payload[2];
+				let start = fu & 0x80 != 0;
+				let end = fu & 0x40 != 0;
+				let nal = [(header[0] & 0x81) | ((fu & 63) << 1), header[1]];
+				if (start && end) || start == self.fragmenting || fu & 63 >= 48 {
+					return Err(());
+				}
+				if start {
+					self.extend(&[&START_CODE, &nal, &payload[3..]])?;
+					self.fragment_header = Some(nal);
+				} else {
+					if self.fragment_header != Some(nal) {
+						return Err(());
+					}
+					self.extend(&[&payload[3..]])?;
+				}
+				self.fragmenting = !end;
+				if end {
+					self.fragment_header = None;
+				}
+				Ok(())
+			}
+			_ => Err(()),
+		}
+	}
 }
 
 /// Remote video SSRC ownership and per-source reassembly for one media transport.
 #[derive(Default)]
+struct Source {
+	codec: Option<Codec>,
+	assembler: Assembler,
+	window: Window,
+	/// Forward original-sequence progress; duplicates/old RTX must not steal recovery.
+	activity: Option<(u16, Instant)>,
+}
+
+#[derive(Default)]
 pub(crate) struct Receivers {
-	sources: Vec<(u32, u64, Assembler)>,
+	sources: Vec<(u32, u64, Source)>,
 	rtx: Vec<(u32, u32)>,
 	/// Users whose decoder lost a reference picture; only a keyframe restarts their video.
 	awaiting_keyframe: Vec<u64>,
@@ -337,7 +348,49 @@ pub(crate) struct ReceiveStats {
 	pub incomplete: u64,
 	pub complete: u64,
 }
+/// One complete encrypted access unit with its negotiated codec.
+pub(crate) struct Received {
+	pub codec: Codec,
+	pub user: u64,
+	pub data: Vec<u8>,
+}
 impl Receivers {
+	/// Incoming codec is identified by an authenticated, advertised RTP payload type,
+	/// independently per source. Old primary packets and RTX from a retired codec
+	/// cannot reset the current epoch.
+	pub fn select_codec(
+		&mut self,
+		ssrc: u32,
+		sequence: u16,
+		codec: Codec,
+		rtx: bool,
+	) -> Result<Option<u64>, ()> {
+		let Some((_, user, source)) = self.sources.iter_mut().find(|(s, _, _)| *s == ssrc) else {
+			self.stats.unknown_ssrc += 1;
+			return Err(());
+		};
+		if source.codec == Some(codec) {
+			return Ok(None);
+		}
+		if source.codec.is_none() {
+			source.codec = Some(codec);
+			return Ok(None);
+		}
+		if rtx
+			|| source.activity.is_some_and(|(last, _)| {
+				let distance = sequence.wrapping_sub(last);
+				distance == 0 || distance >= 32768
+			}) {
+			return Err(());
+		}
+		let user = *user;
+		*source = Source {
+			codec: Some(codec),
+			..Source::default()
+		};
+		self.require_keyframe(user);
+		Ok(Some(user))
+	}
 	/// Bind an announced video SSRC to a user; zero clears that user's sources.
 	pub fn announce(&mut self, user: u64, ssrc: u32) -> Result<(), &'static str> {
 		if ssrc == 0 {
@@ -347,7 +400,7 @@ impl Receivers {
 		if let Some(entry) = self.sources.iter_mut().find(|(s, _, _)| *s == ssrc) {
 			if entry.1 != user {
 				entry.1 = user;
-				entry.2 = Assembler::default();
+				entry.2 = Source::default();
 				self.rtx.retain(|(_, media)| *media != ssrc);
 			}
 			return Ok(());
@@ -355,7 +408,7 @@ impl Receivers {
 		if self.sources.len() >= MAX_SOURCES {
 			return Err("Voice channel announces more video sources than supported");
 		}
-		self.sources.push((ssrc, user, Assembler::default()));
+		self.sources.push((ssrc, user, Source::default()));
 		self.require_keyframe(user);
 		Ok(())
 	}
@@ -454,7 +507,8 @@ impl Receivers {
 		}
 		!self.awaiting_keyframe.contains(&user)
 	}
-	/// Returns the owning user and a complete encrypted access unit when one closes.
+	/// Queue RTP and return the first ready access unit. Call `pop` afterwards: filling
+	/// one hole can release several pictures, including later RTP timestamps.
 	pub fn push(
 		&mut self,
 		ssrc: u32,
@@ -463,20 +517,116 @@ impl Receivers {
 		marker: bool,
 		payload: &[u8],
 	) -> Option<(u64, Vec<u8>)> {
-		let Some((_, user, assembler)) = self.sources.iter_mut().find(|(s, _, _)| *s == ssrc)
-		else {
+		self.push_received(ssrc, sequence, timestamp, marker, payload)
+			.map(|frame| (frame.user, frame.data))
+	}
+	pub fn push_received(
+		&mut self,
+		ssrc: u32,
+		sequence: u16,
+		timestamp: u32,
+		marker: bool,
+		payload: &[u8],
+	) -> Option<Received> {
+		let Some((_, _, source)) = self.sources.iter_mut().find(|(s, _, _)| *s == ssrc) else {
 			self.stats.unknown_ssrc += 1;
 			return None;
 		};
-		let user = *user;
-		let frame = assembler.push(sequence, timestamp, marker, payload);
-		let lost = std::mem::take(&mut assembler.lost);
-		self.stats.incomplete += u64::from(lost);
-		self.stats.complete += u64::from(frame.is_some());
-		if lost {
-			self.require_keyframe(user);
+		if !payload.is_empty() && source.codec.is_none() {
+			source.codec = Some(Codec::H264);
 		}
-		frame.map(|frame| (user, frame))
+		let now = Instant::now();
+		if source.activity.is_none_or(|(last, _)| {
+			let distance = sequence.wrapping_sub(last);
+			distance != 0 && distance < 32768
+		}) {
+			if payload.is_empty() {
+				if let Some((last, _)) = &mut source.activity {
+					*last = sequence;
+				}
+			} else {
+				source.activity = Some((sequence, now));
+			}
+		}
+		if source
+			.window
+			.push(sequence, timestamp, marker, payload, now)
+		{
+			source.assembler = Assembler {
+				lost: true,
+				..Assembler::default()
+			};
+		}
+		self.pop_received_at(now)
+	}
+	/// Also called on transport ticks so a missing packet cannot hold video forever.
+	pub fn pop(&mut self) -> Option<(u64, Vec<u8>)> {
+		self.pop_at(Instant::now())
+	}
+	fn pop_at(&mut self, now: Instant) -> Option<(u64, Vec<u8>)> {
+		self.pop_received_at(now)
+			.map(|frame| (frame.user, frame.data))
+	}
+	pub fn pop_received(&mut self) -> Option<Received> {
+		self.pop_received_at(Instant::now())
+	}
+	fn pop_received_at(&mut self, now: Instant) -> Option<Received> {
+		for index in 0..self.sources.len() {
+			let (_, user, source) = &mut self.sources[index];
+			let user = *user;
+			let mut frame = None;
+			loop {
+				let (packet, expired) = source.window.pop(now);
+				if expired {
+					source.assembler = Assembler {
+						lost: true,
+						..Assembler::default()
+					};
+				}
+				let Some(packet) = packet else {
+					break;
+				};
+				source.assembler.codec = source.codec.unwrap_or_default();
+				frame = source.assembler.push(
+					packet.sequence,
+					packet.timestamp,
+					packet.marker,
+					&packet.payload,
+				);
+				if frame.is_some() {
+					break;
+				}
+			}
+			let lost = std::mem::take(&mut source.assembler.lost);
+			let codec = source.codec.unwrap_or_default();
+			self.stats.incomplete += u64::from(lost);
+			self.stats.complete += u64::from(frame.is_some());
+			if lost {
+				self.require_keyframe(user);
+			}
+			if let Some(frame) = frame {
+				return Some(Received {
+					codec,
+					user,
+					data: frame,
+				});
+			}
+		}
+		None
+	}
+	/// Only request repair for announced RTX pairs. Source removal drops all pending
+	/// packets and feedback; source ownership changes cannot inherit another user's holes.
+	pub fn nacks(&mut self, sender: u32, now: Instant) -> Vec<([u8; 8], Vec<u8>)> {
+		self.sources
+			.iter_mut()
+			.filter_map(|(ssrc, _, source)| {
+				self.rtx
+					.iter()
+					.any(|(_, media)| media == ssrc)
+					.then(|| source.window.nack(sender, *ssrc, now))
+					.flatten()
+			})
+			.collect()
 	}
 }
 
@@ -824,7 +974,7 @@ fn decoder_counts(decoders: &HashMap<u64, Backend>, counters: &DecoderCounters) 
 		.store((decoders.len() - hardware) as u64, Ordering::Relaxed);
 }
 
-fn bounded(width: usize, height: usize) -> Result<(u32, u32), ()> {
+pub(crate) fn bounded(width: usize, height: usize) -> Result<(u32, u32), ()> {
 	let (w, h) = (
 		u32::try_from(width).map_err(|_| ())?,
 		u32::try_from(height).map_err(|_| ())?,
@@ -1246,6 +1396,13 @@ mod tests {
 				assert!(receivers.push(700, 3, 2700, true, &[0x41, 2]).is_some());
 			} else {
 				assert!(receivers.push(700, 3, 1800, true, &[0x41, 1]).is_none());
+				// Give RTX a bounded chance before breaking the reference chain.
+				assert!(!receivers.awaiting());
+				assert!(
+					receivers
+						.pop_at(Instant::now() + Duration::from_millis(121))
+						.is_some()
+				);
 			}
 			assert_eq!(receivers.keyframe_requests().collect::<Vec<_>>(), vec![700]);
 			assert!(!receivers.accept(7, false));
@@ -1263,10 +1420,15 @@ mod tests {
 			assert!(receivers.push(999, 1, 900, true, &[0x65, 1]).is_none());
 			assert!(receivers.push(700, 1, 900, true, &[0x65, 1]).is_some());
 			assert!(receivers.push(700, 3, 1800, true, &[0x41, 1]).is_none());
+			assert!(
+				receivers
+					.pop_at(Instant::now() + Duration::from_millis(121))
+					.is_some()
+			);
 			let stats = receivers.take_stats();
 			assert_eq!(
 				(stats.unknown_ssrc, stats.incomplete, stats.complete),
-				(1, 1, 1)
+				(1, 1, 2)
 			);
 			assert!(receivers.awaiting());
 			let stats = receivers.take_stats();
@@ -1275,6 +1437,48 @@ mod tests {
 				(0, 0, 0)
 			);
 		}
+	}
+	#[test]
+	fn rtx_repairs_an_earlier_picture_and_releases_successors_without_a_keyframe() {
+		let mut receivers = Receivers::default();
+		receivers.announce(7, 700).unwrap();
+		receivers.announce_rtx(700, 701).unwrap();
+		assert!(receivers.push(700, 1, 900, true, &[0x65, 1]).is_some());
+		assert!(receivers.accept(7, true));
+		assert!(
+			receivers
+				.push(700, 2, 1800, false, &[0x7c, 0x81, 2])
+				.is_none()
+		);
+		assert!(receivers.push(700, 4, 2700, true, &[0x41, 4]).is_none());
+		assert!(!receivers.awaiting());
+		let requests = receivers.nacks(99, Instant::now() + Duration::from_millis(20));
+		assert_eq!(requests.len(), 1);
+		assert_eq!(requests[0].1, [0, 0, 2, 188, 0, 3, 0, 0]);
+		let mut rtx = vec![0, 3, 0x7c, 0x41, 3];
+		let (ssrc, sequence) = receivers.restore_rtx(701, &mut rtx).unwrap();
+		assert_eq!(
+			receivers.push(ssrc, sequence, 1800, true, &rtx),
+			Some((7, vec![0, 0, 0, 1, 0x61, 2, 3]))
+		);
+		assert!(receivers.accept(7, false));
+		assert_eq!(receivers.pop(), Some((7, vec![0, 0, 0, 1, 0x41, 4])));
+		assert!(receivers.accept(7, false));
+		assert!(receivers.pop().is_none());
+		assert!(
+			receivers
+				.nacks(99, Instant::now() + Duration::from_millis(60))
+				.is_empty()
+		);
+		// Source retirement must cancel feedback and discard withheld media.
+		assert!(receivers.push(700, 6, 3600, true, &[0x41, 6]).is_none());
+		receivers.remove(7);
+		assert!(receivers.pop().is_none());
+		assert!(
+			receivers
+				.nacks(99, Instant::now() + Duration::from_millis(20))
+				.is_empty()
+		);
 	}
 	#[test]
 	fn receivers_bind_ssrcs_to_users_within_the_source_limit() {

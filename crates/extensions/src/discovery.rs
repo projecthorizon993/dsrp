@@ -1,4 +1,4 @@
-use crate::{AppEventKind, Capability};
+use crate::{AppEventKind, Capability, InterfaceTweak};
 use serde::Serialize;
 /// Public host contract metadata; contains no account or installation information.
 #[derive(Serialize)]
@@ -7,6 +7,7 @@ pub struct HostInfo {
 	pub sdk_revision: u32,
 	pub capabilities: &'static [Capability],
 	pub app_events: &'static [AppEventKind],
+	pub interface_tweaks: &'static [InterfaceTweak],
 }
 impl HostInfo {
 	pub fn current() -> Self {
@@ -14,7 +15,6 @@ impl HostInfo {
 			api_version: crate::API_VERSION,
 			sdk_revision: 1,
 			capabilities: &[
-				Capability::ApiProxy,
 				Capability::RichPresence,
 				Capability::ActionFeedback,
 				Capability::DataQueries,
@@ -67,6 +67,15 @@ impl HostInfo {
 				Capability::DataEvents,
 				Capability::MessageDetails,
 				Capability::Relationships,
+				Capability::ExternalNavigation,
+				Capability::ContextMenus,
+				Capability::InterfaceTweaks,
+				Capability::InterfaceUi,
+				Capability::StartScreen,
+				Capability::LocalMessages,
+				Capability::BackgroundEffects,
+				Capability::MessageAlternatives,
+				Capability::ComposerStatus,
 			],
 			app_events: &[
 				AppEventKind::Ready,
@@ -91,6 +100,7 @@ impl HostInfo {
 				AppEventKind::Typing,
 				AppEventKind::Polls,
 			],
+			interface_tweaks: InterfaceTweak::ALL,
 		}
 	}
 }

@@ -2,9 +2,10 @@ use crate::{
 	Controls, Frame, Status,
 	crypto::{Dave, Encryption, Identity, MAX_PACKET, MAX_SIGNAL, MODE},
 	diagnostics::{Signal, Video},
+	video_codec::Codec,
 	video_receive::{
-		DecoderQueue, Encoded, Receivers, VideoSink, has_parameter_sets, is_keyframe, offer, pli,
-		remove as remove_decoder, retain_sources, spawn_decoder,
+		DecoderQueue, Encoded, Received, Receivers, VideoSink, has_parameter_sets, is_keyframe,
+		offer, pli, remove as remove_decoder, retain_sources, spawn_decoder,
 	},
 };
 use client_core::voice::VoiceConnection;
@@ -173,6 +174,158 @@ fn h264_negotiated(data: &Value) -> bool {
 		.as_str()
 		.is_some_and(|codec| codec.eq_ignore_ascii_case("H264"))
 }
+/// Unofficial Go Live codec signaling; payload assignments are chosen by this client.
+/// HEVC/AV1 are receive-only. The sender/camera path continues to encode H.264.
+fn stream_codecs(sending: bool, receiving: bool, hevc: bool, av1: bool) -> Vec<Value> {
+	let hevc = hevc && receiving && !sending;
+	let av1 = av1 && receiving && !sending;
+	let mut codecs = vec![json!({"name":"opus","type":"audio","priority":1000,"payload_type":120})];
+	if av1 {
+		codecs.push(json!({"name":"AV1","type":"video","priority":1000,"payload_type":105,"rtx_payload_type":106,"encode":false,"decode":true}));
+	}
+	if hevc {
+		codecs.push(json!({"name":"H265","type":"video","priority":if av1 {2000}else{1000},"payload_type":103,"rtx_payload_type":104,"encode":false,"decode":true}));
+	}
+	codecs.push(json!({"name":"H264","type":"video","priority":if av1 {3000}else if hevc {2000}else{1000},"payload_type":101,"rtx_payload_type":102,"encode":sending,"decode":receiving}));
+	codecs
+}
+fn stream_codec(data: &Value, hevc: bool, av1: bool) -> Option<Codec> {
+	let codec = Codec::from_name(data["video_codec"].as_str()?)?;
+	match codec {
+		Codec::H264 => Some(codec),
+		Codec::H265 if hevc => Some(codec),
+		Codec::Av1 if av1 => Some(codec),
+		_ => None,
+	}
+}
+/// Route authenticated video using our advertised receive payload assignments.
+fn stream_video_packet(
+	receivers: &mut Receivers,
+	hevc: bool,
+	av1: bool,
+	mut rtp: crate::crypto::Rtp,
+) -> Option<crate::crypto::Rtp> {
+	let (codec, rtx) = match rtp.payload_type {
+		101 => (Codec::H264, false),
+		102 => (Codec::H264, true),
+		103 if hevc => (Codec::H265, false),
+		104 if hevc => (Codec::H265, true),
+		105 if av1 => (Codec::Av1, false),
+		106 if av1 => (Codec::Av1, true),
+		_ => return None,
+	};
+	if rtx {
+		let (media, sequence) = receivers.restore_rtx(rtp.ssrc, &mut rtp.payload)?;
+		rtp.ssrc = media;
+		rtp.sequence = sequence;
+		rtp.payload_type = codec.payload();
+	}
+	if !rtp.payload.is_empty() {
+		receivers
+			.select_codec(rtp.ssrc, rtp.sequence, codec, rtx)
+			.ok()?;
+	}
+	Some(rtp)
+}
+/// Drain all ready H.264 camera frames from the reorder window into the decoder.
+fn receive_video(
+	receivers: &mut Receivers,
+	decoder: &DecoderQueue,
+	dave: &mut Dave,
+	metrics: &mut crate::diagnostics::Metrics,
+	mut first: Option<(u64, Vec<u8>)>,
+) -> Result<(), &'static str> {
+	while let Some((user, frame)) = first.take().or_else(|| receivers.pop()) {
+		if !dave.contains(user) {
+			metrics.video(Video::NotReady, 1);
+			continue;
+		}
+		let Ok(data) = dave.session.decrypt(user, davey::MediaType::VIDEO, &frame) else {
+			receivers.require_keyframe(user);
+			metrics.video(Video::DecryptFailed, 1);
+			continue;
+		};
+		let keyframe = is_keyframe(&data);
+		if keyframe {
+			metrics.video(Video::Keyframes, 1);
+			metrics.video(
+				Video::KeyframesWithoutParams,
+				u64::from(!has_parameter_sets(&data)),
+			);
+		}
+		if !receivers.accept(user, keyframe) {
+			metrics.video(Video::Gated, 1);
+			continue;
+		}
+		if !offer(
+			decoder,
+			Encoded {
+				user,
+				data,
+				keyframe,
+			},
+		)? {
+			receivers.require_keyframe(user);
+			metrics.video(Video::QueueFull, 1);
+		}
+	}
+	Ok(())
+}
+/// Drain all ready stream frames from the reorder window into the decoder.
+fn receive_stream_video(
+	receivers: &mut Receivers,
+	decoder: &DecoderQueue,
+	dave: &mut Dave,
+	metrics: &mut crate::diagnostics::Metrics,
+	mut first: Option<Received>,
+) -> Result<(), &'static str> {
+	while let Some(received) = first.take().or_else(|| receivers.pop_received()) {
+		if !dave.contains(received.user) {
+			metrics.video(Video::NotReady, 1);
+			continue;
+		}
+		let start = metrics.start();
+		let Ok(data) = dave
+			.session
+			.decrypt(received.user, davey::MediaType::VIDEO, &received.data)
+		else {
+			receivers.require_keyframe(received.user);
+			metrics.poll(false, 1, false, 0);
+			metrics.video(Video::DecryptFailed, 1);
+			continue;
+		};
+		let keyframe = received.codec.is_keyframe(&data);
+		if keyframe {
+			metrics.video(Video::Keyframes, 1);
+			metrics.video(
+				Video::KeyframesWithoutParams,
+				u64::from(!received.codec.has_parameter_sets(&data)),
+			);
+		}
+		if !received.codec.bounded_parameters(&data) || !receivers.accept(received.user, keyframe) {
+			metrics.video(Video::Gated, 1);
+			continue;
+		}
+		if received.codec != Codec::H264 {
+			continue;
+		}
+		if !offer(
+			decoder,
+			Encoded {
+				user: received.user,
+				data,
+				keyframe,
+			},
+		)? {
+			receivers.require_keyframe(received.user);
+			metrics.poll(false, 1, false, 0);
+			metrics.video(Video::QueueFull, 1);
+		} else {
+			metrics.finish(crate::diagnostics::Stage::VideoReceive, start);
+		}
+	}
+	Ok(())
+}
 /// Bind every video SSRC of a client announcement (opcode 12) to its user; zero clears them.
 pub(super) fn announce_video(
 	receivers: &mut Receivers,
@@ -216,6 +369,14 @@ pub(super) fn announce_video(
 	retain_sources(decoder, receivers);
 	Ok(())
 }
+/// Builds a 74-byte Discord UDP IP discovery probe for `ssrc`.
+fn discovery_probe(ssrc: u32) -> [u8; 74] {
+	let mut probe = [0; 74];
+	probe[..4].copy_from_slice(&[0, 1, 0, 70]);
+	probe[4..8].copy_from_slice(&ssrc.to_be_bytes());
+	probe
+}
+
 fn discovery(packet: &[u8], ssrc: u32) -> Result<(IpAddr, u16), &'static str> {
 	if packet.len() != 74 || packet[..4] != [0, 2, 0, 70] || packet[4..8] != ssrc.to_be_bytes() {
 		return Err("Invalid voice UDP discovery reply");
@@ -312,6 +473,8 @@ async fn run_inner(
 		None => (None, None),
 	};
 	let mut receivers = Receivers::default();
+	let hevc = Codec::available_h265() && video.is_none();
+	let av1 = Codec::available_av1() && video.is_none();
 	let mut next_pli = Instant::now();
 	let mut watch = VideoWatch::new();
 	let mut metrics = crate::diagnostics::Metrics::new(crate::diagnostics::Scope::Transport);
@@ -346,6 +509,7 @@ async fn run_inner(
 	let mut udp_failures = UdpFailures::default();
 	let mut discovering = false;
 	let mut discovery_deadline = Instant::now();
+	let mut next_discovery_probe = Instant::now();
 	let mut ssrc = 0u32;
 	let mut video = crate::camera_video::Sender::default();
 	let mut video_tick = tokio::time::interval(Duration::from_millis(2));
@@ -403,6 +567,10 @@ async fn run_inner(
 				let now=Instant::now();
 				if deadline.is_some_and(|d|now>=d) {return Err(negotiation_timeout(heartbeat_ms.is_some(),udp.is_some(),encryption.is_some(),&dave,resuming));}
 				if discovering && now>=discovery_deadline {return Err("Discord voice UDP discovery timed out; check the network firewall");}
+				if discovering && now>=next_discovery_probe && let Some(socket)=&udp {
+					udp_failures.try_send(socket,&discovery_probe(ssrc),"Voice UDP discovery failed")?;
+					next_discovery_probe=now+Duration::from_secs(1);
+				}
 				if !discovering && now>=next_udp_ping && let Some(socket)=&udp {
 					udp_keepalive(socket,&mut udp_failures,&mut udp_ping_sequence)?;
 					next_udp_ping=now+Duration::from_secs(5);
@@ -422,6 +590,14 @@ async fn run_inner(
 				if enabled && !ready_announced {
 					deadline=None;ready_announced=true;
 					emit(Status::Ready{privacy_code:dave.session.voice_privacy_code().unwrap_or_default().into()}).map_err(|_|"Call interface closed")?;
+				}
+				if enabled && let Some(decoder) = &decoder {
+					receive_video(&mut receivers, decoder, &mut dave, &mut metrics, None)?;
+				}
+				if enabled && let Some(crypto) = encryption.as_mut() && let Some(socket) = &udp {
+					for (header, body) in receivers.nacks(ssrc, now.into_std()) {
+						udp_failures.send(socket, &crypto.seal_rtcp(&header, &body)?, "Voice NACK send failed")?;
+					}
 				}
 				watch.tick(&mut metrics,&mut receivers,decoder.as_ref(),now);
 				// Lost or stalled pictures stay frozen until the sender refreshes; ask twice a second at most.
@@ -531,13 +707,8 @@ async fn run_inner(
 					metrics.video(Video::Packets,1);
 					let Some(decoder)=&decoder else{continue;};
 					if !dave.ready {metrics.video(Video::NotReady,1);continue;}
-					let Some((user,frame))=receivers.push(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,&rtp.payload) else{continue;};
-					if !dave.contains(user) {metrics.video(Video::NotReady,1);continue;}
-					let Ok(data)=dave.session.decrypt(user,davey::MediaType::VIDEO,&frame) else{receivers.require_keyframe(user);metrics.video(Video::DecryptFailed,1);continue;};
-					let keyframe=is_keyframe(&data);
-					if keyframe {metrics.video(Video::Keyframes,1);metrics.video(Video::KeyframesWithoutParams,u64::from(!has_parameter_sets(&data)));}
-					if !receivers.accept(user,keyframe) {metrics.video(Video::Gated,1);continue;}
-					if !offer(decoder,Encoded{user,data,keyframe})? {receivers.require_keyframe(user);metrics.video(Video::QueueFull,1);}
+					let first=receivers.push(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,&rtp.payload);
+					receive_video(&mut receivers,decoder,&mut dave,&mut metrics,first)?;
 					continue;
 				}
 				if rtp.payload_type!=120 {continue;}
@@ -593,8 +764,9 @@ async fn run_inner(
 								if !data["modes"].as_array().is_some_and(|m|m.iter().any(|m|m.as_str()==Some(MODE))){return Err("Required voice transport encryption is unavailable");}
 								let socket=UdpSocket::bind(if address.is_ipv4(){"0.0.0.0:0"}else{"[::]:0"}).await.map_err(|_|"Could not bind voice UDP socket")?;
 								socket.connect(SocketAddr::new(address,port)).await.map_err(|_|"Could not connect voice UDP socket")?;
-								let mut probe=[0;74];probe[..4].copy_from_slice(&[0,1,0,70]);probe[4..8].copy_from_slice(&ssrc.to_be_bytes());socket.send(&probe).await.map_err(|_|"Voice UDP discovery failed")?;
-								udp=Some(socket);discovering=true;discovery_deadline=Instant::now()+Duration::from_secs(8);
+								socket.send(&discovery_probe(ssrc)).await.map_err(|_|"Voice UDP discovery failed")?;
+								let now=Instant::now();
+								udp=Some(socket);discovering=true;discovery_deadline=now+Duration::from_secs(8);next_discovery_probe=now+Duration::from_secs(1);
 								emit(Status::Discovering).map_err(|_|"Call interface closed")?;
 							},
 							4=>{
@@ -1010,6 +1182,8 @@ async fn run_stream_inner(
 		None => (None, None),
 	};
 	let mut receivers = Receivers::default();
+	let hevc = Codec::available_h265() && video.is_none();
+	let av1 = Codec::available_av1() && video.is_none();
 	let mut metrics = crate::diagnostics::Metrics::new(if video.is_some() {
 		crate::diagnostics::Scope::StreamSend
 	} else {
@@ -1091,6 +1265,8 @@ async fn run_stream_inner(
 	let mut udp_failures = UdpFailures::default();
 	let mut discovering = false;
 	let mut discovery_deadline = Instant::now();
+	let mut next_discovery_probe = Instant::now();
+	let mut discovery_probe_buf = [0; 74];
 	let mut audio_ssrc = 0u32;
 	let mut video_ssrc = 0u32;
 	let mut rtx_ssrc = 0u32;
@@ -1174,6 +1350,10 @@ async fn run_stream_inner(
 				history.expire(now);
 				if deadline.is_some_and(|at| now>=at) {return Err(negotiation_timeout(heartbeat_ms.is_some(),udp.is_some(),encryption.is_some(),&dave,false));}
 				if discovering && now>=discovery_deadline {return Err("Discord stream UDP discovery timed out");}
+				if discovering && now>=next_discovery_probe && let Some(socket)=&udp {
+					udp_failures.try_send(socket,&discovery_probe_buf,"Stream UDP discovery failed")?;
+					next_discovery_probe=now+Duration::from_secs(1);
+				}
 				if !discovering && now>=next_udp_ping && let Some(socket)=&udp {
 					udp_keepalive(socket,&mut udp_failures,&mut udp_ping_sequence)?;
 					next_udp_ping=now+Duration::from_secs(5);
@@ -1233,6 +1413,14 @@ async fn run_stream_inner(
 						}
 					} else {mixer.clear();}
 				}
+				if secure && let Some(decoder) = &decoder {
+					receive_stream_video(&mut receivers, decoder, &mut dave, &mut metrics, None)?;
+				}
+				if secure && let Some(crypto) = encryption.as_mut() && let Some(socket) = &udp {
+					for (header, body) in receivers.nacks(audio_ssrc, now.into_std()) {
+						udp_failures.send(socket, &crypto.seal_rtcp(&header, &body)?, "Stream NACK send failed")?;
+					}
+				}
 				let stalled=watch.tick(&mut metrics,&mut receivers,decoder.as_ref(),now);
 				// A viewer's subscription lapses silently and video stops with no loss to
 				// observe; refresh the sink wants while watching, and sooner while stalled.
@@ -1288,7 +1476,7 @@ async fn run_stream_inner(
 				let length=match result {Ok(length)=>length,Err(error) if transient_receive(&error)=>continue,Err(_)=>return Err("Stream UDP receive failed")};
 				if discovering {
 					let (address,port)=discovery(&packet[..length],audio_ssrc)?;
-					json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":[{"name":"opus","type":"audio","priority":1000,"payload_type":120},{"name":"H264","type":"video","priority":1000,"payload_type":101,"rtx_payload_type":102,"encode":video.is_some(),"decode":decoder.is_some()}]}})).await?;
+					json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":stream_codecs(video.is_some(),decoder.is_some(),hevc,av1)}})).await?;
 					discovering=false;
 					continue;
 				}
@@ -1306,12 +1494,9 @@ async fn run_stream_inner(
 					}
 					continue;
 				}
-				let Some(mut rtp)=crypto.open(&packet[..length]) else {metrics.video(Video::OpenFailed,1);continue;};
-				if rtp.payload_type==102 {metrics.video(Video::Rtx,1);let Some((media,sequence))=receivers.restore_rtx(rtp.ssrc,&mut rtp.payload) else{continue;};rtp.ssrc=media;rtp.sequence=sequence;rtp.payload_type=101;}
-				if rtp.payload_type==101 {metrics.video(Video::Packets,1);}
-				if !dave.ready {if rtp.payload_type==101 {metrics.video(Video::NotReady,1);}continue;}
+				let Some(rtp)=crypto.open(&packet[..length]) else {metrics.video(Video::OpenFailed,1);continue;};
 				if rtp.payload_type==120 {
-					if audio.is_none() {continue;}
+					if !dave.ready || audio.is_none() {continue;}
 					let Some(user)=mixer.user(rtp.ssrc) else {continue;};
 					if !dave.contains(user) {continue;}
 					let start=metrics.start();
@@ -1320,16 +1505,12 @@ async fn run_stream_inner(
 					mixer.push(rtp.ssrc,rtp.sequence,opus);
 					continue;
 				}
+				if !dave.ready {if matches!(rtp.payload_type,101|103|105) {metrics.video(Video::NotReady,1);}continue;}
+				let Some(rtp)=stream_video_packet(&mut receivers,hevc,av1,rtp) else {continue;};
+				if matches!(rtp.payload_type,101|103|105) {metrics.video(Video::Packets,1);}
 				let Some(decoder)=&decoder else {continue;};
-				if rtp.payload_type!=101 {continue;}
-				let Some((user,frame))=receivers.push(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,&rtp.payload) else {continue;};
-				if !dave.contains(user) {metrics.video(Video::NotReady,1);continue;}
-				let start=metrics.start();
-				let Ok(data)=dave.session.decrypt(user,davey::MediaType::VIDEO,&frame) else {receivers.require_keyframe(user);metrics.poll(false,1,false,0);metrics.video(Video::DecryptFailed,1);continue;};
-				let keyframe=is_keyframe(&data);
-				if keyframe {metrics.video(Video::Keyframes,1);metrics.video(Video::KeyframesWithoutParams,u64::from(!has_parameter_sets(&data)));}
-				if !receivers.accept(user,keyframe) {metrics.video(Video::Gated,1);continue;}
-				if !offer(decoder,Encoded{user,data,keyframe})? {receivers.require_keyframe(user);metrics.poll(false,1,false,0);metrics.video(Video::QueueFull,1);} else {metrics.finish(crate::diagnostics::Stage::VideoReceive,start);}
+				let first=receivers.push_received(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,&rtp.payload);
+				receive_stream_video(&mut receivers,decoder,&mut dave,&mut metrics,first)?;
 			},
 			event=ws.next()=>{
 				let Some(Ok(event))=event else {return Err("Discord stream socket failed");};
@@ -1361,12 +1542,15 @@ async fn run_stream_inner(
 								if !data["modes"].as_array().is_some_and(|m|m.iter().any(|mode|mode.as_str()==Some(MODE))){return Err("Required stream transport encryption is unavailable");}
 								let socket=UdpSocket::bind(if address.is_ipv4(){"0.0.0.0:0"}else{"[::]:0"}).await.map_err(|_|"Could not bind stream UDP socket")?;
 								socket.connect(SocketAddr::new(address,port)).await.map_err(|_|"Could not connect stream UDP socket")?;
-								let mut probe=[0;74];probe[..4].copy_from_slice(&[0,1,0,70]);probe[4..8].copy_from_slice(&audio_ssrc.to_be_bytes());socket.send(&probe).await.map_err(|_|"Stream UDP discovery failed")?;
-								udp=Some(socket);discovering=true;discovery_deadline=Instant::now()+Duration::from_secs(8);emit(Status::Discovering).map_err(|_|"Stream interface closed")?;
+								discovery_probe_buf[..4].copy_from_slice(&[0,1,0,70]);
+								discovery_probe_buf[4..8].copy_from_slice(&audio_ssrc.to_be_bytes());
+								socket.send(&discovery_probe_buf).await.map_err(|_|"Stream UDP discovery failed")?;
+								let now=Instant::now();
+								udp=Some(socket);discovering=true;discovery_deadline=now+Duration::from_secs(8);next_discovery_probe=now+Duration::from_secs(1);emit(Status::Discovering).map_err(|_|"Stream interface closed")?;
 							},
 							4=>{
 								if encryption.is_some()||udp.is_none()||discovering{return Err("Unexpected stream session description");}
-								if data["mode"].as_str()!=Some(MODE)||data["dave_protocol_version"].as_u64()!=Some(1)||!h264_negotiated(data){return Err("Discord did not negotiate DAVE H264 stream media");}
+								if data["mode"].as_str()!=Some(MODE)||data["dave_protocol_version"].as_u64()!=Some(1)||stream_codec(data,hevc,av1).is_none(){return Err("Discord did not negotiate DAVE stream media");}
 								let values=data["secret_key"].take();let values=values.as_array().ok_or("Missing stream transport key")?;if values.len()!=32{return Err("Invalid stream transport key");}
 								let mut key=Zeroizing::new([0;32]);for(out,value)in key.iter_mut().zip(values){*out=value.as_u64().and_then(|value|u8::try_from(value).ok()).ok_or("Invalid stream transport key")?;}
 								encryption=Some(Encryption::new(&key));secured_at=Some(Instant::now());send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;metrics.signal(Signal::KeyPackageSent,1);emit(Status::TransportReady).map_err(|_|"Stream interface closed")?;emit(Status::Securing).map_err(|_|"Stream interface closed")?;
@@ -1506,6 +1690,8 @@ mod tests {
 			crate::diagnostics::Metrics::new(crate::diagnostics::Scope::StreamReceive);
 		let mut watch = VideoWatch::new();
 		let mut receivers = Receivers::default();
+		let hevc = Codec::available_h265() && video.is_none();
+		let av1 = Codec::available_av1() && video.is_none();
 		let (decoder, _lost) =
 			crate::video_receive::spawn_decoder(std::sync::Arc::new(|_| {})).expect("decoder");
 		let later = Instant::now() + VIDEO_STALL * 2;

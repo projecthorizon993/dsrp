@@ -1,7 +1,8 @@
 use super::{
-	MAX_FRAME_HEIGHT, MAX_FRAME_WIDTH, MAX_RAW_BYTES, MAX_SOURCE_HEIGHT, MAX_SOURCE_WIDTH,
+	MAX_FRAME_HEIGHT, MAX_FRAME_WIDTH, MAX_SOURCE_BYTES, MAX_SOURCE_HEIGHT, MAX_SOURCE_WIDTH,
 	MAX_SOURCES, bounded_name,
 };
+use crate::screen::convert::Picture;
 use crate::screen::{AudioChunk, RawFrame, Settings as CaptureSettings, Source, SourceId};
 use std::sync::{
 	Arc,
@@ -90,6 +91,7 @@ struct Flags {
 	pending: Arc<AtomicBool>,
 	next_frame: Instant,
 	interval: Duration,
+	settings: CaptureSettings,
 }
 
 struct Handler(Flags);
@@ -119,26 +121,16 @@ impl GraphicsCaptureApiHandler for Handler {
 		}
 		self.0.next_frame = (self.0.next_frame + self.0.interval).max(now + self.0.interval / 2);
 		let (width, height) = (frame.width(), frame.height());
+		if width == 0 || height == 0 || width > MAX_SOURCE_WIDTH || height > MAX_SOURCE_HEIGHT {
+			self.0.stop.store(true, Ordering::Release);
+			control.stop();
+			return Err("Captured picture exceeds the capture limit");
+		}
 		let Some(row_bytes) = (width as usize).checked_mul(4) else {
 			self.0.stop.store(true, Ordering::Release);
 			control.stop();
 			return Err("Captured frame dimensions are invalid");
 		};
-		let Some(data_len) = row_bytes.checked_mul(height as usize) else {
-			self.0.stop.store(true, Ordering::Release);
-			control.stop();
-			return Err("Captured frame dimensions are invalid");
-		};
-		if width == 0
-			|| height == 0
-			|| width > MAX_FRAME_WIDTH
-			|| height > MAX_FRAME_HEIGHT
-			|| data_len > MAX_RAW_BYTES
-		{
-			self.0.stop.store(true, Ordering::Release);
-			control.stop();
-			return Err("Captured frame exceeds the 4K limit");
-		}
 		let mut buffer = frame.buffer().map_err(|_| {
 			self.0.stop.store(true, Ordering::Release);
 			"Captured frame could not be read"
@@ -148,26 +140,54 @@ impl GraphicsCaptureApiHandler for Handler {
 			self.0.stop.store(true, Ordering::Release);
 			return Err("Captured frame stride is invalid");
 		};
-		if stride < row_bytes || source_len > MAX_RAW_BYTES {
+		if stride < row_bytes || source_len > MAX_SOURCE_BYTES {
 			self.0.stop.store(true, Ordering::Release);
-			return Err("Captured frame stride exceeds the 4K limit");
+			return Err("Captured frame stride exceeds the capture limit");
 		}
 		let source = buffer.as_raw_buffer();
 		if source.len() < source_len {
 			self.0.stop.store(true, Ordering::Release);
 			return Err("Captured frame buffer is incomplete");
 		}
-		let mut data = Vec::with_capacity(data_len);
-		for row in source[..source_len].chunks_exact(stride) {
-			data.extend_from_slice(&row[..row_bytes]);
-		}
+		let source = &source[..source_len];
+		// A picture over the sharing budget — a display above 4K, a window spanning two
+		// displays, or a 4K window whose border and title bar push its rectangle past the
+		// budget — is fitted into the selected quality as it is copied out, so the queue, the
+		// local preview and the encoder keep that bound instead of the share failing.
+		let (picture_width, picture_height) = shared_picture(self.0.settings, width, height);
+		let data = if (picture_width, picture_height) == (width, height) {
+			let Some(data_len) = row_bytes.checked_mul(height as usize) else {
+				self.0.stop.store(true, Ordering::Release);
+				return Err("Captured frame dimensions are invalid");
+			};
+			let mut data = Vec::with_capacity(data_len);
+			for row in source.chunks_exact(stride) {
+				data.extend_from_slice(&row[..row_bytes]);
+			}
+			data
+		} else {
+			let picture = Picture {
+				data: source,
+				width,
+				height,
+				stride,
+			};
+			match picture.scaled(picture_width, picture_height) {
+				Ok(data) => data,
+				Err(reason) => {
+					self.0.stop.store(true, Ordering::Release);
+					control.stop();
+					return Err(reason);
+				}
+			}
+		};
 		if self
 			.0
 			.frames
 			.try_send(RawFrame {
-				width,
-				height,
-				stride: row_bytes,
+				width: picture_width,
+				height: picture_height,
+				stride: picture_width as usize * 4,
 				data,
 			})
 			.is_err()
@@ -262,6 +282,21 @@ impl NativeSource for Window {
 	}
 }
 
+/// The picture handed downstream: the captured size, or the selected quality that an
+/// over-budget source is fitted into with its aspect ratio kept.
+fn shared_picture(settings: CaptureSettings, width: u32, height: u32) -> (u32, u32) {
+	if width <= MAX_FRAME_WIDTH && height <= MAX_FRAME_HEIGHT {
+		return (width, height);
+	}
+	let scale = (f64::from(settings.width) / f64::from(width))
+		.min(f64::from(settings.height) / f64::from(height));
+	let fitted_width = (((f64::from(width) * scale).round() as u32) & !1)
+		.clamp(2, settings.width.min(MAX_FRAME_WIDTH));
+	let fitted_height = (((f64::from(height) * scale).round() as u32) & !1)
+		.clamp(2, settings.height.min(MAX_FRAME_HEIGHT));
+	(fitted_width, fitted_height)
+}
+
 fn start_item<T>(
 	settings: CaptureSettings,
 	item: T,
@@ -275,8 +310,11 @@ where
 	let Some((width, height)) = item.dimensions() else {
 		return Err("Selected source dimensions are unavailable");
 	};
-	if width == 0 || height == 0 || width > MAX_FRAME_WIDTH || height > MAX_FRAME_HEIGHT {
-		return Err("Selected source exceeds the 4K capture limit");
+	// A window rectangle includes its border and title bar, so a 4K window measures more than
+	// 4K. Only the source bound applies here; the captured picture is fitted into the selected
+	// quality when it arrives.
+	if width == 0 || height == 0 || width > MAX_SOURCE_WIDTH || height > MAX_SOURCE_HEIGHT {
+		return Err("Selected screen or window is too large to share");
 	}
 	let flags = Flags {
 		frames,
@@ -284,6 +322,7 @@ where
 		pending,
 		next_frame: Instant::now(),
 		interval: Duration::from_secs_f64(1.0 / f64::from(settings.fps)),
+		settings,
 	};
 	let native = Settings::new(
 		item,
@@ -318,5 +357,38 @@ impl Drop for Capture {
 		if let Some(control) = self.control.take() {
 			let _ = control.stop();
 		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn quality(width: u32, height: u32) -> CaptureSettings {
+		CaptureSettings {
+			source: SourceId::Display(1),
+			width,
+			height,
+			fps: 30,
+			cursor: true,
+			audio: false,
+		}
+	}
+
+	#[test]
+	fn over_budget_sources_fit_into_the_selected_quality() {
+		assert_eq!(
+			shared_picture(quality(3840, 2160), 3840, 2191),
+			(3786, 2160)
+		);
+		assert_eq!(shared_picture(quality(1920, 1080), 5120, 1440), (1920, 540));
+		assert_eq!(
+			shared_picture(quality(1920, 1080), 7680, 4320),
+			(1920, 1080)
+		);
+		assert_eq!(
+			shared_picture(quality(1920, 1080), 3840, 2160),
+			(3840, 2160)
+		);
 	}
 }

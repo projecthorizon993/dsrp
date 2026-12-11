@@ -11,7 +11,7 @@ use std::{
 };
 use tokio::{fs::File, io::AsyncReadExt, sync::watch};
 
-pub const MAX_BYTES: u64 = 500_000_000;
+pub const MAX_BYTES: u64 = 1024 * 1024 * 1024;
 pub const MAX_FILES: usize = 10;
 pub const MAX_TOTAL_BYTES: u64 = MAX_BYTES;
 const CHUNK_BYTES: usize = 64 * 1024;
@@ -53,7 +53,7 @@ impl Source {
 			return Err("Choose a regular file");
 		}
 		if metadata.len() == 0 || metadata.len() > MAX_BYTES {
-			return Err("Choose a nonempty file up to Discord's 500 MB maximum");
+			return Err("Choose a nonempty file up to Discord's 1 GiB maximum");
 		}
 		Ok(Self {
 			bytes: None,
@@ -68,7 +68,7 @@ impl Source {
 	/// A pasted PNG stays in bounded session memory, never in a temporary file.
 	pub fn pasted_png(bytes: Vec<u8>) -> Result<Self, &'static str> {
 		if bytes.is_empty() || bytes.len() as u64 > MAX_BYTES {
-			return Err("Choose a nonempty image up to Discord's 500 MB maximum");
+			return Err("Choose a nonempty image up to Discord's 1 GiB maximum");
 		}
 		Ok(Self {
 			path: PathBuf::new(),
@@ -81,7 +81,7 @@ impl Source {
 	/// Pasted text too long for one message becomes an in-memory `message.txt`, like Discord.
 	pub fn pasted_text(text: String) -> Result<Self, &'static str> {
 		if text.is_empty() || text.len() as u64 > MAX_BYTES {
-			return Err("Choose nonempty text up to Discord's 500 MB maximum");
+			return Err("Choose nonempty text up to Discord's 1 GiB maximum");
 		}
 		Ok(Self {
 			path: PathBuf::new(),
@@ -304,7 +304,7 @@ impl DiscordApi {
 			|| sources.iter().map(Source::size).sum::<u64>() > MAX_TOTAL_BYTES
 		{
 			let failure = Failure::ProtocolAt(
-				"Choose up to 10 files totaling at most 500 MB; account limits may be lower",
+				"Choose up to 10 files totaling at most 1 GiB; account limits may be lower",
 			);
 			progress.send_replace(Status::Failed(failure.label()));
 			return target.failed(channel, failure);

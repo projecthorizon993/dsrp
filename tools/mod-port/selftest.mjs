@@ -70,7 +70,7 @@ test('the catalog parser reads settings from the real file', async () => {
 		);
 	}
 	const ports = new Set(plugins.map((p) => p.port));
-	for (const expected of ['Native', 'NativeOptIn', 'Partial', 'Planned', 'Unsupported']) {
+	for (const expected of ['Native', 'NativeOptIn', 'Partial', 'Unsupported']) {
 		assert.ok(ports.has(expected), `no entry uses Port::${expected}`);
 	}
 });
