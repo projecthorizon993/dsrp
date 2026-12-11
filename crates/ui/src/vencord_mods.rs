@@ -394,7 +394,7 @@ pub fn expand_custom_command(
 
 /// `previewMessage`: returns whether the live message preview pane should be shown.
 #[must_use]
-pub const fn should_show_message_preview(draft: &str, state: ModState) -> bool {
+pub fn should_show_message_preview(draft: &str, state: ModState) -> bool {
 	state.is_enabled() && !draft.trim().is_empty()
 }
 

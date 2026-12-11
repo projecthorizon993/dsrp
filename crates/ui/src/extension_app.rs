@@ -54,6 +54,10 @@ fn app_action_description(action: &AppAction) -> String {
 		AppAction::OpenGroupEditor { channel_id } => {
 			format!("Open group conversation settings for channel {channel_id}")
 		}
+		AppAction::OpenExternalLink { url } => format!(
+			"Open this external URL in the browser:\n{}",
+			crate::markdown::external_url(url).unwrap_or_else(|| url.clone())
+		),
 		AppAction::SendMessage {
 			channel_id,
 			content,
@@ -332,6 +336,41 @@ fn app_action_description(action: &AppAction) -> String {
 			"{} muted channels in server {guild_id}",
 			if *hide { "Hide" } else { "Show" }
 		),
+		AppAction::SetServerNotifications {
+			guild_id,
+			level,
+			muted,
+			suppress_everyone,
+			suppress_roles,
+		} => {
+			let mut changes = Vec::new();
+			if let Some(level) = level {
+				changes.push(
+					match level {
+						0 => "notify for all messages",
+						1 => "notify only for mentions",
+						2 => "notify for nothing",
+						_ => "use the server's default notifications",
+					}
+					.to_owned(),
+				);
+			}
+			if let Some(muted) = muted {
+				changes.push(if *muted { "mute" } else { "unmute" }.to_owned());
+			}
+			for (value, name) in [
+				(suppress_everyone, "@everyone and @here"),
+				(suppress_roles, "role mentions"),
+			] {
+				if let Some(suppress) = value {
+					changes.push(format!(
+						"{} {name}",
+						if *suppress { "suppress" } else { "allow" }
+					));
+				}
+			}
+			format!("In server {guild_id}: {}", changes.join(", "))
+		}
 		AppAction::CreateChannel {
 			guild_id,
 			name,
