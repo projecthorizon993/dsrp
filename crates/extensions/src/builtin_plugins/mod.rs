@@ -334,14 +334,14 @@ mod tests {
 
 	#[test]
 	fn planned_work_is_a_backlog_not_a_refusal() {
-		// Planned entries are portable, so they have to stay visibly distinct from Unsupported. A
-		// user reading "planned" learns the mod is worth doing; one reading "unsupported" learns it
-		// is not. Collapsing the two is what made the first version of this catalog useless.
+		// Planned entries are portable, so they have to stay visibly distinct from Unsupported. The
+		// v4.0 porting pass completed this backlog; keep it empty so a newly generated Planned entry
+		// cannot silently reach a release without an implementation.
 		let planned = Plugin::ALL
 			.iter()
 			.filter(|p| p.port == Port::Planned)
 			.count();
-		assert!(planned > 0);
+		assert_eq!(planned, 0, "unimplemented portable plugins remain");
 		for plugin in Plugin::ALL.iter().filter(|p| p.port == Port::Planned) {
 			assert!(
 				plugin.port.is_portable(),
@@ -366,7 +366,7 @@ mod tests {
 		// Sanity-bound the claim. These are exact counts on purpose: if a port lands, the count moves
 		// and whoever moved it has to update this, which is the point.
 		assert_eq!(
-			implemented, 31,
+			implemented, 151,
 			"implemented count changed; update this test"
 		);
 	}
