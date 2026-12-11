@@ -1060,21 +1060,11 @@ fn discovery_is_forward_tolerant_and_does_not_change_legacy_input() {
 	});
 	supported.validate().unwrap();
 	assert!(host.supports("rich_presence"));
-	// The retired REST proxy capability and output are rejected, so installed copies cannot route.
-	assert!(!host.supports("api_proxy"));
-	assert!(serde_json::from_str::<Capability>(r#""api_proxy""#).is_err());
-	assert!(serde_json::from_str::<Output>(r#"{"api_proxy":{"mode":"direct"}}"#).is_err());
-	// A catalog cached before the removal still lists the plugin; the other entries survive.
-	let mut catalog: serde_json::Value =
-		serde_json::from_str(include_str!("../../../extensions/catalog.json")).unwrap();
-	let entries = catalog["entries"].as_array_mut().unwrap();
-	let total = entries.len();
-	let mut retired = entries[0].clone();
-	retired["manifest"]["id"] = "api-proxy".into();
-	retired["manifest"]["capabilities"] = serde_json::json!(["api_proxy", "storage"]);
-	entries.push(retired);
-	let parsed = parse_catalog(&serde_json::to_vec(&catalog).unwrap()).unwrap();
-	assert_eq!(parsed.entries.len(), total);
+	// Unknown future capabilities and outputs are rejected, while dsrp's api_proxy remains supported.
+	assert!(host.supports("api_proxy"));
+	assert!(!host.supports("unknown_future_capability"));
+	assert!(serde_json::from_str::<Capability>(r#""unknown_future_capability""#).is_err());
+	assert!(serde_json::from_str::<Output>(r#"{"unknown_future_field":true}"#).is_err());
 	assert!(host.supports("local_messages"));
 	assert!(host.supports("background_effects"));
 	assert!(host.supports("message_alternatives"));
