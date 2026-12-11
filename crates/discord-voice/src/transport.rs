@@ -473,8 +473,8 @@ async fn run_inner(
 		None => (None, None),
 	};
 	let mut receivers = Receivers::default();
-	let hevc = Codec::available_h265() && video.is_none();
-	let av1 = Codec::available_av1() && video.is_none();
+	let hevc = Codec::available_h265() && camera.is_none();
+	let av1 = Codec::available_av1() && camera.is_none();
 	let mut next_pli = Instant::now();
 	let mut watch = VideoWatch::new();
 	let mut metrics = crate::diagnostics::Metrics::new(crate::diagnostics::Scope::Transport);
@@ -568,7 +568,7 @@ async fn run_inner(
 				if deadline.is_some_and(|d|now>=d) {return Err(negotiation_timeout(heartbeat_ms.is_some(),udp.is_some(),encryption.is_some(),&dave,resuming));}
 				if discovering && now>=discovery_deadline {return Err("Discord voice UDP discovery timed out; check the network firewall");}
 				if discovering && now>=next_discovery_probe && let Some(socket)=&udp {
-					udp_failures.try_send(socket,&discovery_probe(ssrc),"Voice UDP discovery failed")?;
+					udp_failures.send(socket,&discovery_probe(ssrc),"Voice UDP discovery failed")?;
 					next_discovery_probe=now+Duration::from_secs(1);
 				}
 				if !discovering && now>=next_udp_ping && let Some(socket)=&udp {
@@ -1351,7 +1351,7 @@ async fn run_stream_inner(
 				if deadline.is_some_and(|at| now>=at) {return Err(negotiation_timeout(heartbeat_ms.is_some(),udp.is_some(),encryption.is_some(),&dave,false));}
 				if discovering && now>=discovery_deadline {return Err("Discord stream UDP discovery timed out");}
 				if discovering && now>=next_discovery_probe && let Some(socket)=&udp {
-					udp_failures.try_send(socket,&discovery_probe_buf,"Stream UDP discovery failed")?;
+					udp_failures.send(socket,&discovery_probe_buf,"Stream UDP discovery failed")?;
 					next_discovery_probe=now+Duration::from_secs(1);
 				}
 				if !discovering && now>=next_udp_ping && let Some(socket)=&udp {
@@ -1690,8 +1690,6 @@ mod tests {
 			crate::diagnostics::Metrics::new(crate::diagnostics::Scope::StreamReceive);
 		let mut watch = VideoWatch::new();
 		let mut receivers = Receivers::default();
-		let hevc = Codec::available_h265() && video.is_none();
-		let av1 = Codec::available_av1() && video.is_none();
 		let (decoder, _lost) =
 			crate::video_receive::spawn_decoder(std::sync::Arc::new(|_| {})).expect("decoder");
 		let later = Instant::now() + VIDEO_STALL * 2;
