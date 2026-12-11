@@ -11,6 +11,7 @@ pub(crate) fn publish(ctx: &egui::Context, tweaks: &Arc<BTreeSet<InterfaceTweak>
 }
 
 /// Whether an enabled plugin switched `tweak` on.
+#[cfg_attr(not(test), expect(dead_code, reason = "Used by widget tweaks and tests"))]
 pub(crate) fn on(ctx: &egui::Context, tweak: InterfaceTweak) -> bool {
 	ctx.data(|data| {
 		data.get_temp::<Arc<BTreeSet<InterfaceTweak>>>(egui::Id::unique(KEY))
