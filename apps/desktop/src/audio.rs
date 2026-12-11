@@ -904,7 +904,7 @@ fn check_large_attachment_admission() {
 			}
 		}
 	}
-	for size in [0, 100 * 1024 * 1024 + 1] {
+	for size in [0, 1024 * 1024 * 1024 + 1] {
 		attachment.size = size;
 		assert!(
 			audio
