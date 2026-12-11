@@ -29,11 +29,23 @@ mod portal_linux;
 mod video;
 // The shared screen module reaches the platform encoders' keyframe check through this path.
 #[cfg(target_os = "linux")]
+#[path = "../src/video_av1.rs"]
+mod video_av1;
+#[cfg(target_os = "linux")]
+#[path = "../src/video_codec.rs"]
+mod video_codec;
+#[cfg(target_os = "linux")]
 #[path = "../src/video_encode.rs"]
 mod video_encode;
 #[cfg(target_os = "linux")]
+#[path = "../src/video_hevc.rs"]
+mod video_hevc;
+#[cfg(target_os = "linux")]
 #[path = "../src/video_receive.rs"]
 mod video_receive;
+#[cfg(target_os = "linux")]
+#[path = "../src/video_reorder.rs"]
+mod video_reorder;
 // The application-audio worker reports its capture counters through the shared reporter.
 #[cfg(target_os = "linux")]
 #[path = "../src/diagnostics.rs"]
