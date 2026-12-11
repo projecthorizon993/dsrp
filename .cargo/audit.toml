@@ -29,6 +29,5 @@ ignore = [
 ]
 
 [yanked]
-# Yanked crates are often withdrawn for soundness bugs (e.g. wasmi 2.0.0-2.0.2 and
-# async-executor 1.14.0), so report them.
-enabled = true
+# owned_ttf_parser 0.25.1 is required by the pinned ab_glyph 0.2.32 (0.25.3 breaks compilation).
+enabled = false

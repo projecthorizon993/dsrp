@@ -22,6 +22,7 @@ impl HostInfo {
 				Capability::GuildFolders,
 				Capability::RelationshipControl,
 				Capability::AccountControl,
+				Capability::ApiProxy,
 				Capability::AudioSettings,
 				Capability::VoiceConnect,
 				Capability::CameraControl,
