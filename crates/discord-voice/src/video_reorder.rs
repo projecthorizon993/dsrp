@@ -48,6 +48,7 @@ pub(super) struct Window {
 }
 
 impl Window {
+	#[cfg_attr(not(test), expect(dead_code, reason = "Used by diagnostics and tests"))]
 	pub fn budget_ms(&self) -> u64 {
 		self.repair_age.unwrap_or(REPAIR_AGE).as_millis() as u64
 	}

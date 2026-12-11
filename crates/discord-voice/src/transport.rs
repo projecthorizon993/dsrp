@@ -473,8 +473,6 @@ async fn run_inner(
 		None => (None, None),
 	};
 	let mut receivers = Receivers::default();
-	let hevc = Codec::available_h265() && camera.is_none();
-	let av1 = Codec::available_av1() && camera.is_none();
 	let mut next_pli = Instant::now();
 	let mut watch = VideoWatch::new();
 	let mut metrics = crate::diagnostics::Metrics::new(crate::diagnostics::Scope::Transport);
