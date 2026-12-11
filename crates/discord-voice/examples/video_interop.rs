@@ -7,7 +7,9 @@ mod crypto;
 #[path = "support/stream_feedback.rs"]
 mod stream_feedback;
 mod stream_playback;
-pub use stream_playback::{video_av1, video_codec, video_hevc, video_receive, video_reorder};
+pub(crate) use stream_playback::{
+	video_av1, video_codec, video_hevc, video_receive, video_reorder,
+};
 #[path = "../src/test_mls.rs"]
 mod test_mls;
 #[path = "../src/video.rs"]
