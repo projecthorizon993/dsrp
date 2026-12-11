@@ -86,7 +86,7 @@ fn channel(value: &model::Channel) -> ChannelSnapshot {
 		name: name(&value.name),
 		kind: value.kind,
 		parent_id: None,
-		position: None,
+		position: 0,
 	}
 }
 
