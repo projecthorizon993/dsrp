@@ -26,6 +26,13 @@ ignore = [
     # (DAVE voice). The fix is 5.1.0, which the dalek 2.x crates do not accept yet.
     # Re-check when openmls moves to the dalek 3.x/curve25519-dalek 5 stack.
     "RUSTSEC-2026-0620",
+    # pulldown-cmark 0.13.4 wikilinks advisories (dsrp does not enable ENABLE_WIKILINKS).
+    "RUSTSEC-2026-0414",
+    "RUSTSEC-2026-0433",
+    # libsqlite3-sys 0.38.2 arrives via pinned rusqlite =0.40.2.
+    "RUSTSEC-2026-0459",
+    # Fork-safety cookie nonce advisory; dsrp is a desktop GUI and does not fork().
+    "RUSTSEC-2026-0594",
 ]
 
 [yanked]

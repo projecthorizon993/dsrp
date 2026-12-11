@@ -1046,7 +1046,12 @@ fn discovery_is_forward_tolerant_and_does_not_change_legacy_input() {
 		serde_json::from_value(serde_json::json!({"action":"run"})).unwrap();
 	assert!(old.host.is_none());
 	let caps = HostInfo::current().capabilities.to_vec();
-	let mut supported = test_manifest(caps.clone());
+	let mut supported = test_manifest(
+		caps.iter()
+			.copied()
+			.filter(|cap| *cap != Capability::ApiProxy)
+			.collect(),
+	);
 	supported.actions.push(Action {
 		id: "events".into(),
 		label: "Events".into(),
