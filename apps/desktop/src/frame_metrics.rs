@@ -1,5 +1,6 @@
 //! Opt-in frame callback timing diagnostics and `--demo-frame-sample` reporting.
 
+use eframe::egui;
 use std::time::{Duration, Instant};
 
 pub(crate) fn parse_frame_sample(
@@ -19,11 +20,11 @@ pub(crate) fn parse_frame_sample(
 	Ok((Duration::from_secs(warmup), Duration::from_secs(sample)))
 }
 
-struct FrameSample {
-	ready: Instant,
+pub(crate) struct FrameSample {
+	pub(crate) ready: Instant,
 	duration: Duration,
 	started: Option<Instant>,
-	complete: bool,
+	pub(crate) complete: bool,
 }
 
 /// Opt-in aggregate callback wall time; excludes tessellation/presentation, not a CPU timer.
@@ -31,8 +32,8 @@ struct FrameSample {
 pub(crate) struct FrameMetrics {
 	enabled: bool,
 	started: Option<Instant>,
-	sample: Option<FrameSample>,
-	frames: u64,
+	pub(crate) sample: Option<FrameSample>,
+	pub(crate) frames: u64,
 	inputless: u64,
 	viewport_focused: u64,
 	search_focused: u64,
@@ -73,7 +74,7 @@ impl FrameMetrics {
 		}
 	}
 
-	fn sample_active_at(&mut self, now: Instant) -> bool {
+	pub(crate) fn sample_active_at(&mut self, now: Instant) -> bool {
 		let viewport_size = self.viewport_size;
 		let pixels_per_point = self.pixels_per_point;
 		let Some(sample) = &mut self.sample else {

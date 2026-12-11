@@ -85,6 +85,8 @@ fn channel(value: &model::Channel) -> ChannelSnapshot {
 		guild_id: value.guild.map(|id| id.0.to_string()),
 		name: name(&value.name),
 		kind: value.kind,
+		parent_id: None,
+		position: None,
 	}
 }
 
@@ -625,6 +627,7 @@ pub fn snapshot(
 				.take(MAX_VOICE_PARTICIPANTS)
 				.map(|p| p.user.0.to_string())
 				.collect(),
+			roster: Vec::new(),
 		});
 	}
 	if granted(Capability::ReadState) {
@@ -1285,6 +1288,12 @@ mod tests {
 				id: "show".into(),
 				label: "Show".into(),
 				surface: Surface::Panel,
+				icon: None,
+				placement: None,
+				menu: None,
+				toggle: false,
+				icon_on: None,
+				needs_draft: false,
 			}],
 		}
 	}

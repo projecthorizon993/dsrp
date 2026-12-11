@@ -3,8 +3,16 @@
 #![allow(dead_code)]
 #[path = "../src/stream_playout.rs"]
 mod stream_playout;
+#[path = "../src/video_av1.rs"]
+pub(crate) mod video_av1;
+#[path = "../src/video_codec.rs"]
+pub(crate) mod video_codec;
+#[path = "../src/video_hevc.rs"]
+pub(crate) mod video_hevc;
 #[path = "../src/video_receive.rs"]
 pub(crate) mod video_receive;
+#[path = "../src/video_reorder.rs"]
+pub(crate) mod video_reorder;
 type Frame = [f32; 960];
 
 pub(crate) fn main() {
