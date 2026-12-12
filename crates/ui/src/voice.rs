@@ -2037,7 +2037,11 @@ impl MessagingUi {
 		}
 		.on_hover_text(&hint)
 		.on_disabled_hover_text(hint);
-		if response.clicked() {
+		if response.clicked()
+			&& crate::vencord_mods::should_join_vc(
+				response.double_clicked(),
+				self.vc_double_click.into(),
+			) {
 			self.request_call(state, channel, !guild && !incoming, commands);
 		}
 		response
@@ -5451,6 +5455,92 @@ mod tests {
 		messaging.clear();
 		assert_eq!(messaging.voice_gain.input_percent, 100);
 		assert_eq!(messaging.voice_gain.output_percent, 100);
+	}
+
+	#[test]
+	fn vc_double_click_gates_the_real_join_command_only_when_enabled() {
+		for enabled in [false, true] {
+			let mut state = test_support::demo_state();
+			state.demo = false;
+			assert!(matches!(
+				state.select(Id(25)),
+				Some(client_core::Command::History {
+					channel: Id(25),
+					..
+				})
+			));
+			let mut messaging = MessagingUi {
+				voice_available: true,
+				vc_double_click: enabled,
+				..Default::default()
+			};
+			let ctx = egui::Context::default();
+			let commands = std::cell::RefCell::new(vec![]);
+			let mut time = 0.0;
+			let mut frame = |events: Vec<egui::Event>| {
+				time += 1.0 / 60.0;
+				let output = ctx.run_ui(
+					egui::RawInput {
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(300.0, 100.0),
+						)),
+						time: Some(time),
+						events,
+						focused: true,
+						..Default::default()
+					},
+					|ui| {
+						messaging
+							.call_button(ui, &mut state, Id(25), &mut commands.borrow_mut())
+							.rect
+					},
+				);
+				let rect = output.inner;
+				output.drop_without_applying_deltas();
+				rect
+			};
+			let rect = frame(vec![]);
+			let point = rect.center();
+			for pressed in [true, false] {
+				frame(vec![
+					egui::Event::PointerMoved(point),
+					egui::Event::PointerButton {
+						pos: point,
+						button: egui::PointerButton::Primary,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					},
+				]);
+			}
+			if enabled {
+				assert!(commands.borrow().is_empty(), "single click must not join");
+				for pressed in [true, false] {
+					frame(vec![
+						egui::Event::PointerMoved(point),
+						egui::Event::PointerButton {
+							pos: point,
+							button: egui::PointerButton::Primary,
+							pressed,
+							modifiers: egui::Modifiers::NONE,
+						},
+					]);
+				}
+			}
+			let commands = commands.into_inner();
+			assert!(
+				matches!(
+					commands.as_slice(),
+					[Command::Voice(client_core::voice::Command::Join {
+						channel: Id(25),
+						ring: false,
+						..
+					})]
+				),
+				"enabled={enabled}, command count={}",
+				commands.len()
+			);
+		}
 	}
 
 	#[test]

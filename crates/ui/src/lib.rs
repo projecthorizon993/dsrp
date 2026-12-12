@@ -4912,11 +4912,15 @@ impl MessagingUi {
 							.reading_preferences
 							.double_click_reaction_enabled
 							.then_some(self.reading_preferences.double_click_emoji());
+						self.timeline.message_click_actions = self.message_click_actions;
+						self.timeline.show_all_message_buttons = self.show_all_message_buttons;
 						self.timeline.instant_scrolling =
 							!self.reading_preferences.smooth_scrolling;
 						self.timeline.extension_actions = self.extensions.message_actions();
+						let quick_reaction_limit =
+							vencord_mods::quick_reaction_limit(0, self.more_quick_reactions.into());
 						self.timeline.quick_reactions =
-							Some(self.reaction_picker.quick_reactions());
+							Some(self.reaction_picker.quick_reactions(quick_reaction_limit));
 						let mut seen = std::collections::BTreeSet::new();
 						let author_lookup: Vec<_> = state
 							.timeline

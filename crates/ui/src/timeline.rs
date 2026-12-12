@@ -90,9 +90,11 @@ pub struct TimelineView {
 	pub(super) reaction: Option<(Id, Option<model::ReactionEmoji>)>,
 	pub(super) reaction_users: Option<(Id, model::ReactionEmoji, bool)>,
 	/// Hover-bar reactions, most used first; `None` uses the defaults.
-	pub(super) quick_reactions: Option<[&'static str; 3]>,
+	pub(super) quick_reactions: Option<Vec<&'static str>>,
 	/// Explicit preset for the double-click gesture; `None` disables it.
 	pub(super) double_click_reaction: Option<&'static str>,
+	pub(super) message_click_actions: bool,
+	pub(super) show_all_message_buttons: bool,
 	/// A quick reaction the reader added this frame, for the usage ranking.
 	pub(super) quick_reaction_used: Option<&'static str>,
 	/// Requested pin change: channel, message, pinned.
@@ -1788,8 +1790,10 @@ impl TimelineView {
 			let following = restored.is_none_or(|cursor| cursor.message.is_none());
 			*self = Self {
 				extension_actions: self.extension_actions.clone(),
-				quick_reactions: self.quick_reactions,
+				quick_reactions: self.quick_reactions.clone(),
 				double_click_reaction: self.double_click_reaction,
+				message_click_actions: self.message_click_actions,
+				show_all_message_buttons: self.show_all_message_buttons,
 				compact_messages: self.compact_messages,
 				hide_media_links: self.hide_media_links,
 				instant_scrolling: self.instant_scrolling,
@@ -3427,8 +3431,11 @@ impl TimelineView {
 							surface.finish(ui);
 						});
 					let rect = row.response.rect;
+					let own = state
+						.user
+						.as_ref()
+						.is_some_and(|user| user.id == message.author.id);
 					if let Some(pos) = double_click
-						&& let Some(text) = self.double_click_reaction
 						&& !deleted && rect.contains(pos)
 						&& self
 							.toolbar
@@ -3436,13 +3443,37 @@ impl TimelineView {
 						&& ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
 						&& !egui::Popup::is_any_open(ui.ctx())
 					{
-						let (emoji, reacted, enabled) = quick_reaction(state, message, text);
-						if enabled {
-							// The second click selected the nearest word in the blank band.
-							crate::select::clear(ui.ctx());
-							self.reaction = Some((id, Some(emoji)));
-							if !reacted {
-								self.quick_reaction_used = Some(text);
+						// The explicit reading preference keeps the gesture when both mods are on.
+						if let Some(text) = self.double_click_reaction {
+							let (emoji, reacted, enabled) = quick_reaction(state, message, text);
+							if enabled {
+								// The second click selected the nearest word in the blank band.
+								crate::select::clear(ui.ctx());
+								self.reaction = Some((id, Some(emoji)));
+								if !reacted {
+									self.quick_reaction_used = Some(text);
+								}
+							}
+						} else {
+							match crate::vencord_mods::message_double_click_action(
+								own,
+								self.message_click_actions.into(),
+							) {
+								crate::vencord_mods::MessageDoubleClickAction::EditOwn
+									if !message.unsupported
+										&& state.can_edit(message.channel, id) =>
+								{
+									crate::select::clear(ui.ctx());
+									*editing = Some((message.channel, id, message.content.clone()));
+									self.edit_started = true;
+								}
+								crate::vencord_mods::MessageDoubleClickAction::ReplyOther
+									if state.can_send(message.channel) && !message.ephemeral =>
+								{
+									crate::select::clear(ui.ctx());
+									selected_reply = Some(id);
+								}
+								_ => {}
 							}
 						}
 					}
@@ -3511,43 +3542,46 @@ impl TimelineView {
 						&& !reaction_menu && !egui::Popup::is_any_open(ui.ctx())
 						&& (ui.input(|i| i.pointer.secondary_clicked())
 							|| crate::select::open_menu(ui.ctx()));
-					if context_menu
+					let active_chrome = context_menu
 						|| hovered || focus.has_focus()
 						|| keyboard_focus.as_ref().is_some_and(|r| r.id == focus.id)
-						|| retained
-					{
-						ui.painter().set(
-							background,
-							egui::Shape::rect_filled(
-								rect,
-								0.0,
-								if let Some(mark) = marked {
-									crate::design::row_highlight(ui, mark, 0.16)
-								} else {
-									crate::design::row_highlight(ui, colors.hover, 0.7)
-								},
-							),
-						);
-						if let Some(rect) = time_rect {
-							let time = timestamp(id);
-							ui.painter().text(
-								rect.center(),
-								egui::Align2::CENTER_CENTER,
-								format!("{:02}:{:02}", time.hour(), time.minute()),
-								egui::FontId::proportional(11.0),
-								colors.muted,
+						|| retained;
+					let shift = ui.input(|input| input.modifiers.shift);
+					let show_all_buttons = crate::vencord_mods::should_show_all_message_buttons(
+						shift,
+						self.show_all_message_buttons.into(),
+					);
+					if active_chrome || show_all_buttons {
+						if active_chrome {
+							ui.painter().set(
+								background,
+								egui::Shape::rect_filled(
+									rect,
+									0.0,
+									if let Some(mark) = marked {
+										crate::design::row_highlight(ui, mark, 0.16)
+									} else {
+										crate::design::row_highlight(ui, colors.hover, 0.7)
+									},
+								),
 							);
-							ui.interact(
-								rect,
-								ui.scope_id().with("timestamp"),
-								egui::Sense::hover(),
-							)
-							.on_hover_text_with(|| format!("{} UTC", time));
+							if let Some(rect) = time_rect {
+								let time = timestamp(id);
+								ui.painter().text(
+									rect.center(),
+									egui::Align2::CENTER_CENTER,
+									format!("{:02}:{:02}", time.hour(), time.minute()),
+									egui::FontId::proportional(11.0),
+									colors.muted,
+								);
+								ui.interact(
+									rect,
+									ui.scope_id().with("timestamp"),
+									egui::Sense::hover(),
+								)
+								.on_hover_text_with(|| format!("{} UTC", time));
+							}
 						}
-						let own = state
-							.user
-							.as_ref()
-							.is_some_and(|u| u.id == message.author.id);
 						if deleted {
 							let toolbar_rect = egui::Rect::from_min_size(
 								egui::pos2(rect.right() - 46.0, rect.top() - 10.0),
@@ -3618,15 +3652,20 @@ impl TimelineView {
 										.iter()
 										.any(|r| state.can_react(id, Some(&r.emoji), true))
 								});
-							// Holding Shift exposes direct actions alongside the menu.
-							let shift = ui.input(|input| input.modifiers.shift);
 							let can_pin = state.can_pin(message.channel, id);
 							let can_delete = state.can_delete(message.channel, id);
 							let link = state
 								.channel(message.channel)
 								.and_then(|channel| discord_url(channel, Some(id)));
-							let buttons = if react && !shift { 4 } else { 1 }
-								+ 3 + usize::from(own) + if shift {
+							let quick_count = if react && !shift {
+								self.quick_reactions
+									.as_ref()
+									.map_or(crate::reactions::QUICK_DEFAULTS.len(), Vec::len)
+							} else {
+								0
+							};
+							let buttons = quick_count
+								+ 4 + usize::from(own) + if show_all_buttons {
 								2 + usize::from(link.is_some())
 									+ usize::from(can_delete) + usize::from(can_mark_unread)
 									+ usize::from(can_pin)
@@ -3663,9 +3702,10 @@ impl TimelineView {
 							if react && !shift {
 								let quick = self
 									.quick_reactions
-									.unwrap_or(crate::reactions::QUICK_DEFAULTS);
-								let mut last = egui::Rect::NOTHING;
-								for (index, text) in quick.into_iter().enumerate() {
+									.as_deref()
+									.unwrap_or(crate::reactions::QUICK_DEFAULTS.as_slice());
+								let mut last = None;
+								for (index, text) in quick.iter().copied().enumerate() {
 									let (emoji, reacted, enabled) =
 										quick_reaction(state, message, text);
 									let response = toolbar
@@ -3676,7 +3716,7 @@ impl TimelineView {
 											.inner
 										})
 										.inner;
-									last = response.rect;
+									last = Some(response.rect);
 									if response.clicked() {
 										self.reaction = Some((id, Some(emoji)));
 										if !reacted {
@@ -3684,12 +3724,14 @@ impl TimelineView {
 										}
 									}
 								}
-								let x = last.right() + 1.0;
-								toolbar.painter().vline(
-									x,
-									last.y_range().shrink(6.0),
-									egui::Stroke::new(1.0, colors.border),
-								);
+								if let Some(last) = last {
+									let x = last.right() + 1.0;
+									toolbar.painter().vline(
+										x,
+										last.y_range().shrink(6.0),
+										egui::Stroke::new(1.0, colors.border),
+									);
+								}
 							}
 							if let Some((anchor, trigger)) = crate::reactions::add_button(
 								&mut toolbar,
@@ -3742,7 +3784,7 @@ impl TimelineView {
 								*editing = Some((message.channel, id, message.content.clone()));
 								self.edit_started = true;
 							}
-							if shift {
+							if show_all_buttons {
 								let pinned = state.is_pinned(message.channel, id);
 								if can_pin
 									&& action_button(
@@ -3796,7 +3838,7 @@ impl TimelineView {
 								);
 							}
 							if can_delete
-								&& shift && toolbar
+								&& show_all_buttons && toolbar
 								.push_id("quick-delete", |ui| {
 									action_button(
 										ui,
@@ -7203,7 +7245,7 @@ mod tests {
 		state.user = Some(message.author.clone());
 		state.timeline.insert(message, false, false).unwrap();
 		let mut view = TimelineView {
-			quick_reactions: Some(["🚀", "👍", "❤️"]),
+			quick_reactions: Some(vec!["🚀", "👍", "❤️"]),
 			double_click_reaction: Some("🎉"),
 			..Default::default()
 		};
@@ -7343,6 +7385,272 @@ mod tests {
 			render(&mut view, &mut state, vec![egui::Event::PointerGone], none);
 		}
 	}
+
+	#[test]
+	fn more_quick_reactions_render_real_buttons_without_changing_disabled_layout() {
+		for enabled in [false, true] {
+			let picker = crate::emoji_picker::Picker::default();
+			let limit = crate::vencord_mods::quick_reaction_limit(0, enabled.into());
+			let quick = picker.quick_reactions(limit);
+			let quick_len = quick.len();
+			assert_eq!(quick_len, if enabled { 6 } else { 3 });
+			if !enabled {
+				assert_eq!(
+					quick.as_slice(),
+					crate::reactions::QUICK_DEFAULTS.as_slice()
+				);
+			}
+			let bounded = picker.quick_reactions(usize::MAX);
+			assert_eq!(bounded.len(), crate::vencord_mods::MAX_QUICK_REACTIONS);
+			assert!(bounded.capacity() <= crate::vencord_mods::MAX_QUICK_REACTIONS);
+			let expected: Vec<String> = quick
+				.iter()
+				.map(|emoji| {
+					crate::i18n::translate_args("reactions-quick-react", &[("emoji", emoji)])
+				})
+				.collect();
+
+			let ctx = egui::Context::default();
+			ctx.enable_accesskit();
+			crate::design::apply(&ctx);
+			let mut state = test_support::demo_state();
+			state.timeline.clear();
+			state.read_state.reset();
+			let id = Id(60_000 << 22);
+			let mut message = text_message(id.0);
+			message.content = "Short".into();
+			state.user = Some(message.author.clone());
+			state.timeline.insert(message, false, false).unwrap();
+			let mut view = TimelineView {
+				quick_reactions: Some(quick),
+				..Default::default()
+			};
+			let mut avatars = crate::avatars::Avatars::default();
+			let mut time = 0.0;
+			let mut frame = |events: Vec<egui::Event>| {
+				time += 1.0 / 60.0;
+				let output = ctx.run_ui(
+					egui::RawInput {
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(900.0, 600.0),
+						)),
+						time: Some(time),
+						events,
+						focused: true,
+						..Default::default()
+					},
+					|ui| {
+						view.show(
+							ui,
+							&mut state,
+							&mut None,
+							&mut None,
+							(
+								&mut avatars,
+								&mut crate::profiles::ProfileSession::default(),
+							),
+							None,
+						);
+					},
+				);
+				let painted = label_ys(&output);
+				let accessible = accesskit_labels(&output);
+				output.drop_without_applying_deltas();
+				(painted, accessible)
+			};
+			for _ in 0..5 {
+				frame(vec![]);
+			}
+			let painted = frame(vec![]).0;
+			let y = painted.get("Short").expect("message text") + 7.0;
+			let (_, accessible) = frame(vec![egui::Event::PointerMoved(egui::pos2(450.0, y))]);
+			let toolbar = view.toolbar.expect("hovered message toolbar").1;
+			assert_eq!(toolbar.width(), if enabled { 330.0 } else { 240.0 });
+			for label in &expected {
+				assert!(
+					accessible.contains(label),
+					"missing real quick-reaction button {label}: {accessible:?}"
+				);
+			}
+			let rendered = expected
+				.iter()
+				.filter(|label| accessible.contains(label))
+				.count();
+			assert_eq!(rendered, quick_len, "enabled={enabled}");
+			if enabled {
+				assert!(rendered > 3, "the mod must add actual action buttons");
+			}
+		}
+	}
+
+	#[test]
+	fn show_all_message_buttons_renders_direct_actions_without_hover_or_shift() {
+		for enabled in [false, true] {
+			let ctx = egui::Context::default();
+			ctx.enable_accesskit();
+			crate::design::apply(&ctx);
+			let mut state = test_support::demo_state();
+			state.timeline.clear();
+			state.read_state.reset();
+			let id = Id(60_000 << 22);
+			let mut message = text_message(id.0);
+			message.content = "Short".into();
+			state.user = Some(message.author.clone());
+			state.timeline.insert(message, false, false).unwrap();
+			let mut view = TimelineView {
+				show_all_message_buttons: enabled,
+				..Default::default()
+			};
+			let mut accessible = vec![];
+			for _ in 0..5 {
+				let output = ctx.run_ui(
+					egui::RawInput {
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(900.0, 600.0),
+						)),
+						focused: true,
+						..Default::default()
+					},
+					|ui| {
+						view.show(
+							ui,
+							&mut state,
+							&mut None,
+							&mut None,
+							(
+								&mut crate::avatars::Avatars::default(),
+								&mut crate::profiles::ProfileSession::default(),
+							),
+							None,
+						);
+					},
+				);
+				accessible.extend(accesskit_labels(&output));
+				output.drop_without_applying_deltas();
+			}
+			assert_eq!(view.toolbar.is_some(), enabled, "enabled={enabled}");
+			for label in [
+				crate::i18n::translate("message-menu-copy"),
+				crate::i18n::translate("timeline-message-actions-copy-message-id"),
+			] {
+				assert_eq!(
+					accessible.contains(&label),
+					enabled,
+					"action {label:?}, enabled={enabled}, nodes={accessible:?}"
+				);
+			}
+		}
+	}
+
+	#[test]
+	fn message_click_actions_use_edit_reply_paths_after_the_reading_preference() {
+		for own in [false, true] {
+			for enabled in [false, true] {
+				for reading_reaction in [false, true] {
+					let ctx = egui::Context::default();
+					crate::design::apply(&ctx);
+					let mut state = test_support::demo_state();
+					state.timeline.clear();
+					state.read_state.reset();
+					state.reply = None;
+					let id = Id(60_000 << 22);
+					let mut message = text_message(id.0);
+					message.content = "Short".into();
+					state.user = Some(model::User {
+						id: if own { message.author.id } else { Id(999) },
+						..message.author.clone()
+					});
+					state.timeline.insert(message, false, false).unwrap();
+					let mut view = TimelineView {
+						message_click_actions: enabled,
+						double_click_reaction: reading_reaction.then_some("🎉"),
+						..Default::default()
+					};
+					let mut editing = None;
+					let mut avatars = crate::avatars::Avatars::default();
+					let mut time = 0.0;
+					let mut frame = |events: Vec<egui::Event>| {
+						time += 1.0 / 60.0;
+						let output = ctx.run_ui(
+							egui::RawInput {
+								screen_rect: Some(egui::Rect::from_min_size(
+									egui::Pos2::ZERO,
+									egui::vec2(900.0, 600.0),
+								)),
+								time: Some(time),
+								events,
+								focused: true,
+								..Default::default()
+							},
+							|ui| {
+								view.show(
+									ui,
+									&mut state,
+									&mut editing,
+									&mut None,
+									(
+										&mut avatars,
+										&mut crate::profiles::ProfileSession::default(),
+									),
+									None,
+								);
+							},
+						);
+						let painted = label_ys(&output);
+						output.drop_without_applying_deltas();
+						painted
+					};
+					for _ in 0..5 {
+						frame(vec![]);
+					}
+					let painted = frame(vec![]);
+					let y = painted.get("Short").expect("message text") + 7.0;
+					let pos = egui::pos2(450.0, y);
+					for _ in 0..2 {
+						for pressed in [true, false] {
+							frame(vec![
+								egui::Event::PointerMoved(pos),
+								egui::Event::PointerButton {
+									pos,
+									button: egui::PointerButton::Primary,
+									pressed,
+									modifiers: egui::Modifiers::NONE,
+								},
+							]);
+						}
+					}
+					let case = format!("own={own}, enabled={enabled}, reading={reading_reaction}");
+					let expected_reaction = reading_reaction.then(|| {
+						(
+							id,
+							Some(model::ReactionEmoji {
+								id: None,
+								name: Some("🎉".into()),
+							}),
+						)
+					});
+					assert_eq!(view.reaction.take(), expected_reaction, "{case}");
+					let expect_edit = own && enabled && !reading_reaction;
+					assert_eq!(
+						editing,
+						expect_edit.then(|| (Id(20), id, "Short".to_owned())),
+						"{case}"
+					);
+					assert_eq!(view.edit_started, expect_edit, "{case}");
+					let expect_reply = !own && enabled && !reading_reaction;
+					assert_eq!(
+						state.reply.take(),
+						expect_reply.then(|| client_core::Reply::to(id)),
+						"{case}"
+					);
+					assert_eq!(view.reply_started, expect_reply, "{case}");
+				}
+			}
+		}
+	}
+
 	#[test]
 	fn right_clicking_a_reaction_opens_its_details_without_the_message_menu() {
 		fn texts(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
@@ -9885,6 +10193,18 @@ mod tests {
 		assert!(images.take_requests().is_empty());
 	}
 
+	fn accesskit_labels(output: &egui::FullOutput) -> Vec<String> {
+		output
+			.platform_output
+			.accesskit_update
+			.as_ref()
+			.into_iter()
+			.flat_map(|update| update.nodes.iter())
+			.filter_map(|(_, node)| node.label().or_else(|| node.value()))
+			.map(str::to_owned)
+			.collect()
+	}
+
 	fn label_ys(output: &egui::FullOutput) -> BTreeMap<String, f32> {
 		fn walk(shape: &egui::Shape, out: &mut BTreeMap<String, f32>) {
 			match shape {
@@ -10333,7 +10653,7 @@ impl crate::MessagingUi {
 			..Default::default()
 		};
 		let mut view = TimelineView {
-			quick_reactions: Some(["🚀", "👍", "😂"]),
+			quick_reactions: Some(vec!["🚀", "👍", "😂"]),
 			double_click_reaction: Some(preferences.double_click_emoji()),
 			..Default::default()
 		};

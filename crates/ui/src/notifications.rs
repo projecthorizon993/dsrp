@@ -281,7 +281,11 @@ impl MessagingUi {
 				);
 				rail_indicator(ui, response.id, rect, home, hovered, false);
 				let (friends, messages) = state.home_request_parts();
-				let requests = friends.saturating_add(messages);
+				let requests = u32::try_from(crate::vencord_mods::effective_pending_count(
+					friends.saturating_add(messages) as usize,
+					self.no_pending_count.into(),
+				))
+				.unwrap_or(u32::MAX);
 				rail_badge(
 					ui,
 					response.id,
@@ -289,7 +293,11 @@ impl MessagingUi {
 					requests,
 					design::window_palette(ui).base,
 				);
-				let label = home_request_label(friends, messages);
+				let label = if requests == 0 {
+					home_request_label(0, 0)
+				} else {
+					home_request_label(friends, messages)
+				};
 				response.widget_info(|| {
 					egui::WidgetInfo::selected(egui::Role::Button, true, home, label.clone())
 				});
@@ -537,6 +545,80 @@ mod tests {
 		assert_eq!(view.guild, None);
 		assert_eq!(state.selected, None);
 		assert!(!view.search.open);
+	}
+
+	#[test]
+	fn no_pending_count_changes_the_real_home_badge_and_accessible_label() {
+		fn home_badge_is_painted(output: &egui::FullOutput, count: &str) -> bool {
+			fn walk(shape: &egui::Shape, count: &str, found: &mut bool) {
+				match shape {
+					egui::Shape::Text(text) if text.galley.text() == count => {
+						let rect = text.galley.rect.translate(text.pos.to_vec2());
+						*found |=
+							rect.center().x <= RAIL_WIDTH && rect.center().y <= RAIL_TILE + 16.0;
+					}
+					egui::Shape::Vec(shapes) => {
+						for shape in shapes {
+							walk(shape, count, found);
+						}
+					}
+					_ => {}
+				}
+			}
+
+			let mut found = false;
+			for shape in &output.shapes {
+				walk(&shape.shape, count, &mut found);
+			}
+			found
+		}
+
+		for enabled in [false, true] {
+			let ctx = egui::Context::default();
+			ctx.enable_accesskit();
+			crate::design::apply(&ctx);
+			ctx.style_mut_of(ctx.theme(), |style| style.animation_time = 0.0);
+			let mut state = test_support::notification_demo_state();
+			assert_eq!(state.home_request_parts(), (2, 1));
+			let mut view = MessagingUi {
+				no_pending_count: enabled,
+				..Default::default()
+			};
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(800.0, 700.0),
+					)),
+					focused: true,
+					..Default::default()
+				},
+				|ui| view.notification_rail(ui, &mut state, &mut vec![]),
+			);
+			let home_label = output
+				.platform_output
+				.accesskit_update
+				.as_ref()
+				.expect("accessibility tree")
+				.nodes
+				.iter()
+				.filter_map(|(_, node)| node.label())
+				.find(|label| label.starts_with("Direct Messages"))
+				.expect("home button label")
+				.to_owned();
+			let painted = home_badge_is_painted(&output, "3");
+			output.drop_without_applying_deltas();
+			assert_eq!(
+				home_label,
+				if enabled {
+					"Direct Messages"
+				} else {
+					"Direct Messages · 2 friend requests · 1 message request"
+				},
+				"enabled={enabled}"
+			);
+			assert_eq!(painted, !enabled, "visual badge, enabled={enabled}");
+		}
 	}
 
 	#[test]

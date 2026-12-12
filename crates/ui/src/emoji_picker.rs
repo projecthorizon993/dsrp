@@ -704,21 +704,25 @@ impl Picker {
 			.sort_by_key(|entry| std::cmp::Reverse(entry.1));
 	}
 
-	/// The most used Unicode emoji first, filled with the hover bar defaults.
-	pub(crate) fn quick_reactions(&self) -> [&'static str; 3] {
-		let mut quick = crate::reactions::QUICK_DEFAULTS;
-		let mut filled = 0;
-		for text in self.frequent.iter().take(3).map(|(i, _)| standard()[*i].0) {
-			quick[filled] = text;
-			filled += 1;
-		}
-		for text in crate::reactions::QUICK_DEFAULTS {
-			if filled == 3 {
+	/// The most used Unicode emoji first, filled with unique bundled emoji up to `limit`.
+	pub(crate) fn quick_reactions(&self, limit: usize) -> Vec<&'static str> {
+		let limit = limit.min(crate::vencord_mods::MAX_QUICK_REACTIONS);
+		let mut quick = Vec::with_capacity(limit);
+		quick.extend(
+			self.frequent
+				.iter()
+				.take(limit)
+				.map(|(i, _)| standard()[*i].0),
+		);
+		for text in crate::reactions::QUICK_DEFAULTS
+			.into_iter()
+			.chain(standard().iter().map(|(text, _)| *text))
+		{
+			if quick.len() == limit {
 				break;
 			}
-			if !quick[..filled].contains(&text) {
-				quick[filled] = text;
-				filled += 1;
+			if !quick.contains(&text) {
+				quick.push(text);
 			}
 		}
 		quick
