@@ -3701,8 +3701,17 @@ fn open_in_app_emits_native_urls_and_leaves_other_links_for_confirmation() {
 	assert_eq!(emitted_url(&ctx), Some(raw.to_owned()));
 
 	let ctx = egui::Context::default();
-	ctx.run_ui(Default::default(), |_| {})
-		.drop_without_applying_deltas();
+	ctx.run_ui(
+		egui::RawInput {
+			screen_rect: Some(egui::Rect::from_min_size(
+				egui::Pos2::ZERO,
+				egui::vec2(1000.0, 800.0),
+			)),
+			..Default::default()
+		},
+		|_| {},
+	)
+	.drop_without_applying_deltas();
 	let raw = "https://example.com/search?q=rust";
 	let mut opening = Some(raw.to_owned());
 	markdown::confirm_external_link_with_native(&ctx, &mut opening, true, true);
