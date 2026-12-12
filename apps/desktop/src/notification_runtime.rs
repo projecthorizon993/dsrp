@@ -15,6 +15,13 @@ pub enum Alert {
 		image_path: Option<String>,
 	},
 }
+struct BadgePoll {
+	live: bool,
+	badges: bool,
+	supported: bool,
+	no_system_badge: bool,
+}
+
 #[derive(Default)]
 pub struct Runtime {
 	sounds: crate::notification_sounds::Sounds,
@@ -75,13 +82,16 @@ impl Runtime {
 	fn poll_badge(
 		&mut self,
 		state: &State,
-		live: bool,
-		badges: bool,
-		supported: bool,
-		no_system_badge: bool,
+		poll: BadgePoll,
 		ctx: &eframe::egui::Context,
 		set: impl FnOnce(u32) -> Result<(), &'static str>,
 	) {
+		let BadgePoll {
+			live,
+			badges,
+			supported,
+			no_system_badge,
+		} = poll;
 		let no_system_badge_changed = self.no_system_badge != no_system_badge;
 		self.no_system_badge = no_system_badge;
 		// Counts only change while frames run, so an idle window needs no badge timer: a
@@ -191,10 +201,12 @@ impl Runtime {
 		}
 		self.poll_badge(
 			state,
-			live,
-			badges,
-			platform::badge::supported(),
-			ui.no_system_badge,
+			BadgePoll {
+				live,
+				badges,
+				supported: platform::badge::supported(),
+				no_system_badge: ui.no_system_badge,
+			},
 			ctx,
 			|count| platform::badge::set(window, count),
 		);
@@ -270,16 +282,36 @@ mod tests {
 		let state = state_with_mentions(7);
 		let mut runtime = Runtime::default();
 		let mut applied = vec![];
-		runtime.poll_badge(&state, true, true, true, false, &ctx, |count| {
-			applied.push(count);
-			Ok(())
-		});
-		for no_system_badge in [true, false] {
-			runtime.badge_check = Some(Instant::now());
-			runtime.poll_badge(&state, true, true, true, no_system_badge, &ctx, |count| {
+		runtime.poll_badge(
+			&state,
+			BadgePoll {
+				live: true,
+				badges: true,
+				supported: true,
+				no_system_badge: false,
+			},
+			&ctx,
+			|count| {
 				applied.push(count);
 				Ok(())
-			});
+			},
+		);
+		for no_system_badge in [true, false] {
+			runtime.badge_check = Some(Instant::now());
+			runtime.poll_badge(
+				&state,
+				BadgePoll {
+					live: true,
+					badges: true,
+					supported: true,
+					no_system_badge,
+				},
+				&ctx,
+				|count| {
+					applied.push(count);
+					Ok(())
+				},
+			);
 		}
 		assert_eq!(applied, [7, 0, 7]);
 	}
@@ -295,10 +327,20 @@ mod tests {
 		] {
 			let mut runtime = Runtime::default();
 			let mut applied = vec![];
-			runtime.poll_badge(&state, live, badges, supported, false, &ctx, |count| {
-				applied.push(count);
-				Ok(())
-			});
+			runtime.poll_badge(
+				&state,
+				BadgePoll {
+					live,
+					badges,
+					supported,
+					no_system_badge: false,
+				},
+				&ctx,
+				|count| {
+					applied.push(count);
+					Ok(())
+				},
+			);
 			assert_eq!(applied.as_slice(), expected.as_slice());
 		}
 	}
