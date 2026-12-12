@@ -426,6 +426,25 @@ pub(super) fn discord_chat_link(input: &str) -> Option<ChatLink> {
 	})
 }
 
+pub(super) fn confirm_external_link_with_native(
+	ctx: &egui::Context,
+	opening: &mut Option<String>,
+	confirm_links: bool,
+	open_in_app: bool,
+) {
+	if open_in_app {
+		let target = opening.as_deref().and_then(|url| {
+			crate::vencord_mods::rewrite_open_in_app(url, crate::vencord_mods::ModState::Enabled)
+		});
+		if let Some(target) = target {
+			ctx.open_url(egui::OpenUrl::new_tab(target));
+			*opening = None;
+			return;
+		}
+	}
+	confirm_external_link(ctx, opening, confirm_links);
+}
+
 pub(super) fn confirm_external_link(
 	ctx: &egui::Context,
 	opening: &mut Option<String>,

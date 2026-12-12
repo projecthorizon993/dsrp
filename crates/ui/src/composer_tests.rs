@@ -3650,6 +3650,15 @@ fn always_trust_changes_the_confirmation_gate_without_overwriting_reading_prefer
 	assert!(!view.external_link_confirmation_required());
 }
 
+fn emitted_url(ctx: &egui::Context) -> Option<String> {
+	ctx.output_mut(|output| {
+		output.commands.iter().find_map(|command| match command {
+			egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+			_ => None,
+		})
+	})
+}
+
 #[test]
 fn open_in_app_emits_native_urls_and_leaves_other_links_for_confirmation() {
 	for (raw, expected) in [
@@ -3668,20 +3677,106 @@ fn open_in_app_emits_native_urls_and_leaves_other_links_for_confirmation() {
 	] {
 		let ctx = egui::Context::default();
 		let mut opening = Some(raw.to_owned());
-		MessagingUi::open_in_app_link(&ctx, &mut opening, true);
+		markdown::confirm_external_link_with_native(&ctx, &mut opening, true, true);
 		assert!(opening.is_none());
-		let emitted = ctx.output_mut(|output| output.open_url.clone());
-		assert_eq!(emitted.map(|open| open.url), Some(expected.to_owned()));
+		assert_eq!(emitted_url(&ctx), Some(expected.to_owned()));
 	}
 
-	for (enabled, raw) in [
-		(false, "https://open.spotify.com/track/abc"),
-		(true, "https://example.com/search?q=rust"),
-	] {
+	let ctx = egui::Context::default();
+	let raw = "https://open.spotify.com/track/abc";
+	let mut opening = Some(raw.to_owned());
+	markdown::confirm_external_link_with_native(&ctx, &mut opening, true, false);
+	assert!(opening.is_none());
+	assert_eq!(emitted_url(&ctx), Some(raw.to_owned()));
+
+	let ctx = egui::Context::default();
+	let raw = "https://example.com/search?q=rust";
+	let mut opening = Some(raw.to_owned());
+	markdown::confirm_external_link_with_native(&ctx, &mut opening, true, true);
+	assert_eq!(opening.as_deref(), Some(raw));
+	assert!(emitted_url(&ctx).is_none());
+
+	for raw in ["file:///etc/passwd", "javascript:alert(1)"] {
 		let ctx = egui::Context::default();
 		let mut opening = Some(raw.to_owned());
-		MessagingUi::open_in_app_link(&ctx, &mut opening, enabled);
-		assert_eq!(opening.as_deref(), Some(raw));
-		assert!(ctx.output_mut(|output| output.open_url.clone()).is_none());
+		markdown::confirm_external_link_with_native(&ctx, &mut opening, false, true);
+		assert!(opening.is_none());
+		assert!(emitted_url(&ctx).is_none());
 	}
+}
+
+#[test]
+fn external_link_mods_use_real_timeline_and_profile_confirmation_sinks() {
+	for profile in [false, true] {
+		for trusted in [false, true] {
+			let ctx = egui::Context::default();
+			let mut state = test_support::demo_state();
+			let user = state.user.clone().unwrap();
+			let mut view = MessagingUi {
+				always_trust: trusted,
+				..Default::default()
+			};
+			view.reading_preferences.confirm_external_links = true;
+			if profile {
+				view.profile.open_full(user);
+				view.profile_link = Some("https://example.com".into());
+			} else {
+				view.timeline.opening = Some("https://example.com".into());
+			}
+			ctx.run_ui(Default::default(), |ui| {
+				view.show(ui, &mut state);
+			})
+			.drop_without_applying_deltas();
+			assert_eq!(
+				emitted_url(&ctx).as_deref(),
+				trusted.then_some("https://example.com/"),
+				"profile={profile}, trusted={trusted}"
+			);
+			let pending = if profile {
+				&view.profile_link
+			} else {
+				&view.timeline.opening
+			};
+			assert_eq!(pending.is_some(), !trusted);
+			assert!(view.reading_preferences.confirm_external_links);
+		}
+	}
+}
+
+#[test]
+fn open_in_app_uses_real_routing_and_preserves_internal_discord_navigation() {
+	let ctx = egui::Context::default();
+	let mut state = test_support::demo_state();
+	let mut view = MessagingUi {
+		open_in_app: true,
+		..Default::default()
+	};
+	view.timeline.opening = Some("https://open.spotify.com/track/abc".into());
+	ctx.run_ui(Default::default(), |ui| {
+		view.show(ui, &mut state);
+	})
+	.drop_without_applying_deltas();
+	assert_eq!(emitted_url(&ctx).as_deref(), Some("spotify:track:abc"));
+	assert!(view.timeline.opening.is_none());
+
+	let ctx = egui::Context::default();
+	let mut view = MessagingUi {
+		open_in_app: true,
+		..Default::default()
+	};
+	view.timeline.opening = Some("https://discord.com/channels/10/20/100".into());
+	let mut commands = Vec::new();
+	ctx.run_ui(Default::default(), |ui| {
+		commands = view.show(ui, &mut state);
+	})
+	.drop_without_applying_deltas();
+	assert!(emitted_url(&ctx).is_none());
+	assert!(view.timeline.opening.is_none());
+	assert!(commands.iter().any(|command| matches!(
+		command,
+		Command::History {
+			channel: Id(20),
+			..
+		}
+	)));
 }

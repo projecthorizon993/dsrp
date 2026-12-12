@@ -2690,6 +2690,7 @@ pub fn show(
 		opening,
 		formatted,
 		confirm_links,
+		false,
 		anchor,
 		&mut ProfileSession::default(),
 	)
@@ -2706,6 +2707,7 @@ pub fn show_with_session(
 	opening: &mut Option<String>,
 	formatted: &mut FormatCache,
 	confirm_links: bool,
+	open_in_app: bool,
 	anchor: Pos2,
 	session: &mut ProfileSession,
 ) -> Option<Action> {
@@ -3708,7 +3710,12 @@ pub fn show_with_session(
 	if (pressed_outside || escape) && opening.is_none() && action.is_none() {
 		action = Some(Action::Close);
 	}
-	crate::markdown::confirm_external_link(ui.ctx(), opening, confirm_links);
+	crate::markdown::confirm_external_link_with_native(
+		ui.ctx(),
+		opening,
+		confirm_links,
+		open_in_app,
+	);
 	action
 }
 
@@ -4677,5 +4684,49 @@ mod tests {
 			activity_timer(Some(1_000), None, 131_000).as_deref(),
 			Some("2:10")
 		);
+	}
+
+	#[test]
+	fn native_link_rewrite_precedes_the_real_profile_confirmation_sink() {
+		for (raw, expected) in [
+			("https://open.spotify.com/track/abc", "spotify:track:abc"),
+			(
+				"https://discord.com/channels/1/2/3",
+				"discord://-/channels/1/2/3",
+			),
+		] {
+			let state = test_support::demo_state();
+			let user = state.user.clone().unwrap();
+			let ctx = egui::Context::default();
+			let mut avatars = Avatars::default();
+			let mut opening = Some(raw.to_owned());
+			let output = ctx.run_ui(input(vec2(900.0, 850.0), vec![]), |ui| {
+				show_with_session(
+					ui,
+					&user,
+					None,
+					&state,
+					&mut avatars,
+					&mut opening,
+					&mut FormatCache::default(),
+					false,
+					true,
+					egui::pos2(50.0, 50.0),
+					&mut ProfileSession::default(),
+				);
+			});
+			let emitted =
+				output
+					.platform_output
+					.commands
+					.iter()
+					.find_map(|command| match command {
+						egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+						_ => None,
+					});
+			assert_eq!(emitted, Some(expected.to_owned()));
+			assert!(opening.is_none());
+			output.drop_without_applying_deltas();
+		}
 	}
 }

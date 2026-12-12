@@ -719,16 +719,6 @@ impl MessagingUi {
 			&& !crate::vencord_mods::should_bypass_trust_prompt(self.always_trust.into())
 	}
 
-	fn open_in_app_link(ctx: &egui::Context, opening: &mut Option<String>, enabled: bool) {
-		let target = opening
-			.as_deref()
-			.and_then(|url| crate::vencord_mods::rewrite_open_in_app(url, enabled.into()));
-		if let Some(target) = target {
-			ctx.open_url(egui::OpenUrl::new_tab(target));
-			*opening = None;
-		}
-	}
-
 	pub fn interaction_modal_id(&self) -> Option<Id> {
 		self.interaction_components.modal_id()
 	}
@@ -4378,20 +4368,19 @@ impl MessagingUi {
 				Err(message) => state.status = message,
 			}
 		}
-		for opening in [
-			&mut self.timeline.browser_opening,
-			&mut self.timeline.opening,
-			&mut self.profile_link,
-		] {
-			Self::open_in_app_link(&ctx, opening, self.open_in_app);
-		}
 		let confirm_external_links = self.external_link_confirmation_required();
-		markdown::confirm_external_link(
+		markdown::confirm_external_link_with_native(
 			&ctx,
 			&mut self.timeline.browser_opening,
 			confirm_external_links,
+			self.open_in_app,
 		);
-		markdown::confirm_external_link(&ctx, &mut self.timeline.opening, confirm_external_links);
+		markdown::confirm_external_link_with_native(
+			&ctx,
+			&mut self.timeline.opening,
+			confirm_external_links,
+			self.open_in_app,
+		);
 		let colors = crate::design::palette(ui);
 		let background = crate::design::window_palette(ui);
 		if !settings_open
@@ -5401,6 +5390,7 @@ impl MessagingUi {
 				&mut self.profile_link,
 				&mut self.profile_formatted,
 				confirm_external_links,
+				self.open_in_app,
 				anchor,
 				&mut self.profile,
 			) {
