@@ -321,10 +321,69 @@ fn clear_urls_changes_the_final_send_command_only_when_enabled() {
 
 #[test]
 fn better_upload_button_drives_real_attach_request_and_menu_sinks() {
-	for (enabled, button, expect_attach, expect_menu) in [
-		(false, egui::PointerButton::Primary, false, true),
-		(true, egui::PointerButton::Primary, true, false),
-		(true, egui::PointerButton::Secondary, false, true),
+	#[derive(Clone, Copy, Debug)]
+	enum Activation {
+		Pointer(egui::PointerButton),
+		Key(egui::Key, egui::Modifiers),
+	}
+	use Activation::{Key, Pointer};
+	for (enabled, can_attach, activation, expect_attach, expect_menu) in [
+		(
+			false,
+			true,
+			Pointer(egui::PointerButton::Primary),
+			false,
+			true,
+		),
+		(
+			true,
+			true,
+			Pointer(egui::PointerButton::Primary),
+			true,
+			false,
+		),
+		(
+			true,
+			true,
+			Pointer(egui::PointerButton::Secondary),
+			false,
+			true,
+		),
+		(
+			true,
+			true,
+			Key(egui::Key::Space, egui::Modifiers::NONE),
+			true,
+			false,
+		),
+		(
+			true,
+			true,
+			Key(egui::Key::Enter, egui::Modifiers::NONE),
+			true,
+			false,
+		),
+		(
+			true,
+			true,
+			Key(egui::Key::F10, egui::Modifiers::SHIFT),
+			false,
+			true,
+		),
+		(
+			true,
+			false,
+			Pointer(egui::PointerButton::Primary),
+			false,
+			true,
+		),
+		(
+			true,
+			false,
+			Key(egui::Key::Enter, egui::Modifiers::NONE),
+			false,
+			true,
+		),
 	] {
 		let ctx = egui::Context::default();
 		let state = edit_state();
@@ -334,7 +393,7 @@ fn better_upload_button_drives_real_attach_request_and_menu_sinks() {
 			..Default::default()
 		};
 		let mut frame = |events| {
-			let mut attach_rect = None;
+			let mut attach = None;
 			let mut menu_id = None;
 			let output = ctx.run_ui(
 				egui::RawInput {
@@ -347,46 +406,64 @@ fn better_upload_button_drives_real_attach_request_and_menu_sinks() {
 					..Default::default()
 				},
 				|ui| {
-					let attach = icons::button(
+					let response = icons::button(
 						ui,
 						icons::Icon::Attach,
 						28.0,
 						&crate::i18n::translate("lib-ime-updates-text-attach-files"),
 					);
-					attach_rect = Some(attach.rect);
-					menu_id = Some(attach.id.with(("composer-add", state.generation, channel)));
-					view.attachment_control(&attach, &state, channel, true, true);
+					menu_id = Some(
+						response
+							.id
+							.with(("composer-add", state.generation, channel)),
+					);
+					view.attachment_control(&response, &state, channel, can_attach, true);
+					attach = Some(response);
 				},
 			);
 			output.drop_without_applying_deltas();
 			(
-				attach_rect.expect("attachment control"),
+				attach.expect("attachment control"),
 				menu_id.expect("attachment menu"),
 			)
 		};
 		frame(vec![]);
-		let (attach_rect, menu_id) = frame(vec![]);
-		let point = attach_rect.center();
-		for pressed in [true, false] {
-			frame(vec![
-				egui::Event::PointerMoved(point),
-				egui::Event::PointerButton {
-					pos: point,
-					button,
-					pressed,
-					modifiers: egui::Modifiers::NONE,
-				},
-			]);
+		let (attach, menu_id) = frame(vec![]);
+		match activation {
+			Pointer(button) => {
+				let point = attach.rect.center();
+				for pressed in [true, false] {
+					frame(vec![
+						egui::Event::PointerMoved(point),
+						egui::Event::PointerButton {
+							pos: point,
+							button,
+							pressed,
+							modifiers: egui::Modifiers::NONE,
+						},
+					]);
+				}
+			}
+			Key(key, modifiers) => {
+				attach.request_focus();
+				frame(vec![egui::Event::Key {
+					key,
+					physical_key: None,
+					pressed: true,
+					repeat: false,
+					modifiers,
+				}]);
+			}
 		}
 		frame(vec![]);
 		assert_eq!(
 			view.attach_requested, expect_attach,
-			"enabled={enabled}, button={button:?}"
+			"enabled={enabled}, can_attach={can_attach}, activation={activation:?}"
 		);
 		assert_eq!(
 			egui::Popup::is_id_open(&ctx, menu_id),
 			expect_menu,
-			"enabled={enabled}, button={button:?}"
+			"enabled={enabled}, can_attach={can_attach}, activation={activation:?}"
 		);
 	}
 }

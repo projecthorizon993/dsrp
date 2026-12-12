@@ -2830,10 +2830,14 @@ impl MessagingUi {
 	) {
 		// Poll-only composers still need the original menu when file attachment is unavailable.
 		let better_upload_button = self.better_upload_button && can_attach;
-		let action = vencord_mods::upload_button_action(
-			attach.secondary_clicked(),
-			better_upload_button.into(),
-		);
+		let keyboard_menu = better_upload_button
+			&& attach.has_focus()
+			&& attach
+				.ctx
+				.input_mut(|input| input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10));
+		let menu_requested = attach.secondary_clicked() || keyboard_menu;
+		let action =
+			vencord_mods::upload_button_action(menu_requested, better_upload_button.into());
 		if action == vencord_mods::UploadButtonAction::OpenFilePicker && attach.clicked() {
 			self.attach_requested = true;
 		}
@@ -2847,9 +2851,9 @@ impl MessagingUi {
 				vencord_mods::UploadButtonAction::OpenFilePicker => attach
 					.clicked()
 					.then_some(egui::SetOpenCommand::Bool(false)),
-				vencord_mods::UploadButtonAction::OpenMenu => attach
-					.secondary_clicked()
-					.then_some(egui::SetOpenCommand::Bool(true)),
+				vencord_mods::UploadButtonAction::OpenMenu => {
+					menu_requested.then_some(egui::SetOpenCommand::Bool(true))
+				}
 			};
 			popup.open_memory(open)
 		} else {
