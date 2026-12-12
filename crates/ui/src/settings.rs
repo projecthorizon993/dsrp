@@ -422,13 +422,23 @@ impl MessagingUi {
 							))
 							.auto_shrink([false, false])
 							.show(ui, |ui| {
-								crate::dialog::page_fade(
-									ui,
-									egui::Id::unique((
-										"settings-content",
-										self.settings.page as u8,
-									)),
-								);
+								// Match page_fade's 1.5× animation_time duration. The floor keeps
+								// the disabled path recording page changes when that duration is zero.
+								let default_ms =
+									(ui.style().animation_time * 1500.0).ceil().max(1.0) as u64;
+								if crate::vencord_mods::settings_animation_ms(
+									default_ms,
+									self.better_settings.into(),
+								) > 0
+								{
+									crate::dialog::page_fade(
+										ui,
+										egui::Id::unique((
+											"settings-content",
+											self.settings.page as u8,
+										)),
+									);
+								}
 								let scroll_padding = if self.settings.page == Page::Profile {
 									8.0
 								} else {
@@ -1998,6 +2008,97 @@ mod keybind_tests {
 			if !ime {
 				assert!(view.settings.page == Page::Keybinds);
 				assert!(view.settings.query.is_empty());
+			}
+		}
+	}
+
+	#[test]
+	fn better_settings_controls_rendered_page_fade_opacity() {
+		fn find_text_alpha(shape: &egui::Shape, label: &str, found: &mut Option<u8>) {
+			match shape {
+				egui::Shape::Text(text) if text.galley.text() == label => {
+					// Painter opacity is baked into the rendered glyph vertices.
+					let alpha = text
+						.galley
+						.rows
+						.iter()
+						.filter_map(|row| row.row.visuals.mesh.vertices.first())
+						.map(|vertex| vertex.color.a())
+						.max()
+						.unwrap_or_else(|| text.fallback_color.a());
+					*found = Some(alpha);
+				}
+				egui::Shape::Vec(shapes) => {
+					for shape in shapes {
+						find_text_alpha(shape, label, found);
+					}
+				}
+				_ => {}
+			}
+		}
+
+		fn render_account(
+			ctx: &egui::Context,
+			view: &mut MessagingUi,
+			state: &mut State,
+			time: f64,
+		) -> u8 {
+			let mut commands = vec![];
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(1120.0, 760.0),
+					)),
+					time: Some(time),
+					focused: true,
+					..Default::default()
+				},
+				|ui| view.show_settings(ui.ctx(), state, &mut commands),
+			);
+			let mut alpha = None;
+			for shape in &output.shapes {
+				find_text_alpha(&shape.shape, "Managed in Discord", &mut alpha);
+			}
+			output.drop_without_applying_deltas();
+			alpha.expect("account content is rendered")
+		}
+
+		for enabled in [false, true] {
+			let ctx = egui::Context::default();
+			ctx.style_mut_of(ctx.theme(), |style| style.animation_time = 0.2);
+			let mut state = test_support::demo_state();
+			let mut view = MessagingUi {
+				better_settings: enabled,
+				..Default::default()
+			};
+			view.preview_settings("general");
+			let mut commands = vec![];
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(1120.0, 760.0),
+					)),
+					time: Some(0.0),
+					focused: true,
+					..Default::default()
+				},
+				|ui| view.show_settings(ui.ctx(), &mut state, &mut commands),
+			)
+			.drop_without_applying_deltas();
+
+			view.settings.page = Page::Account;
+			let initial = render_account(&ctx, &mut view, &mut state, 1.0);
+			let settled = render_account(&ctx, &mut view, &mut state, 2.0);
+			assert_eq!(settled, 255, "settled content is fully opaque");
+			if enabled {
+				assert_eq!(initial, settled, "fade is skipped from the first frame");
+			} else {
+				assert!(
+					initial < settled,
+					"the existing fade still animates: initial={initial}, settled={settled}"
+				);
 			}
 		}
 	}

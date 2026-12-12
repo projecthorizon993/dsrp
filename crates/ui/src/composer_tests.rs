@@ -299,6 +299,176 @@ fn emoticon_conversion_composer_on_off_and_rejected_sends_keep_raw_drafts() {
 }
 
 #[test]
+fn clear_urls_changes_the_final_send_command_only_when_enabled() {
+	let dirty = "See https://youtu.be/abc?si=tracker123&t=42";
+	let cleaned = "See https://youtu.be/abc?t=42";
+	for (enabled, expected) in [(false, dirty), (true, cleaned)] {
+		let mut state = edit_state();
+		let channel = state.selected.unwrap();
+		state.drafts.insert(channel, dirty.into());
+		let mut view = MessagingUi {
+			clear_urls: enabled,
+			..Default::default()
+		};
+		let mut commands = vec![];
+		view.submit_composer(&mut state, &egui::Context::default(), &mut commands);
+		assert!(
+			matches!(commands.as_slice(), [Command::Send { content, .. }] if content == expected),
+			"clear_urls={enabled}"
+		);
+	}
+}
+
+#[test]
+fn better_upload_button_drives_real_attach_request_and_menu_sinks() {
+	#[derive(Clone, Copy, Debug)]
+	enum Activation {
+		Pointer(egui::PointerButton),
+		Key(egui::Key, egui::Modifiers),
+	}
+	use Activation::{Key, Pointer};
+	for (enabled, can_attach, activation, expect_attach, expect_menu) in [
+		(
+			false,
+			true,
+			Pointer(egui::PointerButton::Primary),
+			false,
+			true,
+		),
+		(
+			true,
+			true,
+			Pointer(egui::PointerButton::Primary),
+			true,
+			false,
+		),
+		(
+			true,
+			true,
+			Pointer(egui::PointerButton::Secondary),
+			false,
+			true,
+		),
+		(
+			true,
+			true,
+			Key(egui::Key::Space, egui::Modifiers::NONE),
+			true,
+			false,
+		),
+		(
+			true,
+			true,
+			Key(egui::Key::Enter, egui::Modifiers::NONE),
+			true,
+			false,
+		),
+		(
+			true,
+			true,
+			Key(egui::Key::F10, egui::Modifiers::SHIFT),
+			false,
+			true,
+		),
+		(
+			true,
+			false,
+			Pointer(egui::PointerButton::Primary),
+			false,
+			true,
+		),
+		(
+			true,
+			false,
+			Key(egui::Key::Enter, egui::Modifiers::NONE),
+			false,
+			true,
+		),
+	] {
+		let ctx = egui::Context::default();
+		let state = edit_state();
+		let channel = state.selected.unwrap();
+		let mut view = MessagingUi {
+			better_upload_button: enabled,
+			..Default::default()
+		};
+		let mut frame = |events| {
+			let mut attach = None;
+			let mut menu_id = None;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(400.0, 300.0),
+					)),
+					events,
+					focused: true,
+					..Default::default()
+				},
+				|ui| {
+					let response = icons::button(
+						ui,
+						icons::Icon::Attach,
+						28.0,
+						&crate::i18n::translate("lib-ime-updates-text-attach-files"),
+					);
+					menu_id = Some(
+						response
+							.id
+							.with(("composer-add", state.generation, channel)),
+					);
+					view.attachment_control(&response, &state, channel, can_attach, true);
+					attach = Some(response);
+				},
+			);
+			output.drop_without_applying_deltas();
+			(
+				attach.expect("attachment control"),
+				menu_id.expect("attachment menu"),
+			)
+		};
+		frame(vec![]);
+		let (attach, menu_id) = frame(vec![]);
+		match activation {
+			Pointer(button) => {
+				let point = attach.rect.center();
+				for pressed in [true, false] {
+					frame(vec![
+						egui::Event::PointerMoved(point),
+						egui::Event::PointerButton {
+							pos: point,
+							button,
+							pressed,
+							modifiers: egui::Modifiers::NONE,
+						},
+					]);
+				}
+			}
+			Key(key, modifiers) => {
+				attach.request_focus();
+				frame(vec![egui::Event::Key {
+					key,
+					physical_key: None,
+					pressed: true,
+					repeat: false,
+					modifiers,
+				}]);
+			}
+		}
+		frame(vec![]);
+		assert_eq!(
+			view.attach_requested, expect_attach,
+			"enabled={enabled}, can_attach={can_attach}, activation={activation:?}"
+		);
+		assert_eq!(
+			egui::Popup::is_id_open(&ctx, menu_id),
+			expect_menu,
+			"enabled={enabled}, can_attach={can_attach}, activation={activation:?}"
+		);
+	}
+}
+
+#[test]
 fn emoticon_conversion_edits_wait_for_confirmation_and_keep_raw_text_on_failure() {
 	for success in [false, true] {
 		let mut state = edit_state();
@@ -3464,4 +3634,212 @@ fn rendering_does_not_hide_saved_drafts_and_clears_survive_hydration() {
 		"clearing at the slot limit must free capacity"
 	);
 	assert_eq!(messaging.draft_changes, [Id(1), Id(1)]);
+}
+
+#[test]
+fn always_trust_changes_the_confirmation_gate_without_overwriting_reading_preferences() {
+	let mut view = MessagingUi::default();
+	view.reading_preferences.confirm_external_links = true;
+	assert!(view.external_link_confirmation_required());
+	view.always_trust = true;
+	assert!(!view.external_link_confirmation_required());
+	assert!(view.reading_preferences.confirm_external_links);
+	view.reading_preferences.confirm_external_links = false;
+	assert!(!view.external_link_confirmation_required());
+	view.always_trust = false;
+	assert!(!view.external_link_confirmation_required());
+}
+
+fn emitted_url(ctx: &egui::Context) -> Option<String> {
+	ctx.output_mut(|output| {
+		output.commands.iter().find_map(|command| match command {
+			egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+			_ => None,
+		})
+	})
+}
+
+fn full_output_url(output: &egui::FullOutput) -> Option<String> {
+	output
+		.platform_output
+		.commands
+		.iter()
+		.find_map(|command| match command {
+			egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+			_ => None,
+		})
+}
+
+#[test]
+fn open_in_app_emits_native_urls_and_leaves_other_links_for_confirmation() {
+	for (raw, expected) in [
+		(
+			"https://open.spotify.com/track/abc?si=tracker",
+			"spotify:track:abc",
+		),
+		(
+			"https://store.steampowered.com/app/123",
+			"steam://openurl/https://store.steampowered.com/app/123",
+		),
+		(
+			"https://discord.com/channels/1/2/3",
+			"discord://-/channels/1/2/3",
+		),
+	] {
+		let ctx = egui::Context::default();
+		let mut opening = Some(raw.to_owned());
+		markdown::confirm_external_link_with_native(&ctx, &mut opening, true, true);
+		assert!(opening.is_none());
+		assert_eq!(emitted_url(&ctx), Some(expected.to_owned()));
+	}
+
+	let ctx = egui::Context::default();
+	let raw = "https://open.spotify.com/track/abc";
+	let mut opening = Some(raw.to_owned());
+	markdown::confirm_external_link_with_native(&ctx, &mut opening, true, false);
+	assert!(opening.is_none());
+	assert_eq!(emitted_url(&ctx), Some(raw.to_owned()));
+
+	let ctx = egui::Context::default();
+	ctx.run_ui(Default::default(), |_| {})
+		.drop_without_applying_deltas();
+	let raw = "https://example.com/search?q=rust";
+	let mut opening = Some(raw.to_owned());
+	markdown::confirm_external_link_with_native(&ctx, &mut opening, true, true);
+	assert_eq!(opening.as_deref(), Some(raw));
+	assert!(emitted_url(&ctx).is_none());
+
+	for raw in ["file:///etc/passwd", "javascript:alert(1)"] {
+		let ctx = egui::Context::default();
+		let mut opening = Some(raw.to_owned());
+		markdown::confirm_external_link_with_native(&ctx, &mut opening, false, true);
+		assert!(opening.is_none());
+		assert!(emitted_url(&ctx).is_none());
+	}
+}
+
+#[test]
+fn external_link_mods_use_real_timeline_and_profile_confirmation_sinks() {
+	for profile in [false, true] {
+		for trusted in [false, true] {
+			let ctx = egui::Context::default();
+			let mut state = test_support::demo_state();
+			let user = state.user.clone().unwrap();
+			let mut view = MessagingUi {
+				always_trust: trusted,
+				..Default::default()
+			};
+			view.reading_preferences.confirm_external_links = true;
+			if profile {
+				state.profile = Some(client_core::profile::ProfileView {
+					user: user.id,
+					guild: Some(Id(10)),
+					request: 0,
+					loading: false,
+					error: None,
+					data: None,
+				});
+				view.profile.open_full(user);
+				view.profile_link = Some("https://example.com".into());
+			} else {
+				view.timeline.opening = Some("https://example.com".into());
+			}
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(1000.0, 800.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					view.show(ui, &mut state);
+				},
+			);
+			assert_eq!(
+				full_output_url(&output).as_deref(),
+				trusted.then_some("https://example.com/"),
+				"profile={profile}, trusted={trusted}"
+			);
+			output.drop_without_applying_deltas();
+			let pending = if profile {
+				&view.profile_link
+			} else {
+				&view.timeline.opening
+			};
+			assert_eq!(pending.is_some(), !trusted);
+			assert!(view.reading_preferences.confirm_external_links);
+		}
+	}
+}
+
+#[test]
+fn open_in_app_uses_real_routing_and_preserves_internal_discord_navigation() {
+	let ctx = egui::Context::default();
+	let mut state = test_support::demo_state();
+	let mut view = MessagingUi {
+		open_in_app: true,
+		..Default::default()
+	};
+	view.timeline.opening = Some("https://open.spotify.com/track/abc".into());
+	let output = ctx.run_ui(Default::default(), |ui| {
+		view.show(ui, &mut state);
+	});
+	assert_eq!(
+		full_output_url(&output).as_deref(),
+		Some("spotify:track:abc")
+	);
+	output.drop_without_applying_deltas();
+	assert!(view.timeline.opening.is_none());
+
+	let ctx = egui::Context::default();
+	let mut view = MessagingUi {
+		always_trust: true,
+		..Default::default()
+	};
+	view.timeline.opening = Some("https://open.spotify.com/track/abc".into());
+	let output = ctx.run_ui(Default::default(), |ui| {
+		view.show(ui, &mut state);
+	});
+	assert_eq!(
+		full_output_url(&output).as_deref(),
+		Some("https://open.spotify.com/track/abc")
+	);
+	output.drop_without_applying_deltas();
+	assert!(view.timeline.opening.is_none());
+
+	let ctx = egui::Context::default();
+	let mut view = MessagingUi {
+		open_in_app: true,
+		..Default::default()
+	};
+	view.reading_preferences.confirm_external_links = true;
+	view.timeline.opening = Some("https://example.com/search?q=rust".into());
+	let output = ctx.run_ui(Default::default(), |ui| {
+		view.show(ui, &mut state);
+	});
+	assert!(full_output_url(&output).is_none());
+	output.drop_without_applying_deltas();
+	assert!(view.timeline.opening.is_some());
+
+	let ctx = egui::Context::default();
+	let mut view = MessagingUi {
+		open_in_app: true,
+		..Default::default()
+	};
+	view.timeline.opening = Some("https://discord.com/channels/10/20/100".into());
+	let mut commands = Vec::new();
+	let output = ctx.run_ui(Default::default(), |ui| {
+		commands = view.show(ui, &mut state);
+	});
+	assert!(full_output_url(&output).is_none());
+	output.drop_without_applying_deltas();
+	assert!(view.timeline.opening.is_none());
+	assert!(commands.iter().any(|command| matches!(
+		command,
+		Command::History {
+			channel: Id(20),
+			..
+		}
+	)));
 }

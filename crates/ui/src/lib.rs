@@ -714,6 +714,11 @@ enum MentionWrite {
 }
 
 impl MessagingUi {
+	fn external_link_confirmation_required(&self) -> bool {
+		self.reading_preferences.confirm_external_links
+			&& !crate::vencord_mods::should_bypass_trust_prompt(self.always_trust.into())
+	}
+
 	pub fn interaction_modal_id(&self) -> Option<Id> {
 		self.interaction_components.modal_id()
 	}
@@ -2710,7 +2715,8 @@ impl MessagingUi {
 			return;
 		}
 		let clean_links = self.interface_tweak_on(extensions::InterfaceTweak::CleanOutgoingLinks);
-		let original_draft = if self.convert_emoticons || clean_links {
+		let clear_urls = self.clear_urls;
+		let original_draft = if self.convert_emoticons || clean_links || clear_urls {
 			let convert_emoticons = self.convert_emoticons;
 			state.drafts.get_mut(&channel).map(|draft| {
 				let mut converted = if convert_emoticons {
@@ -2719,6 +2725,9 @@ impl MessagingUi {
 					draft.clone()
 				};
 				if clean_links && let Some(cleaned) = clean_links::clean(&converted) {
+					converted = cleaned;
+				}
+				if let Some(cleaned) = vencord_mods::clear_urls(&converted, clear_urls.into()) {
 					converted = cleaned;
 				}
 				std::mem::replace(draft, converted)
@@ -2816,6 +2825,80 @@ impl MessagingUi {
 			});
 		ui.add_space(8.0);
 	}
+	fn attachment_control(
+		&mut self,
+		attach: &egui::Response,
+		state: &State,
+		channel: Id,
+		can_attach: bool,
+		can_create_poll: bool,
+	) {
+		// Poll-only composers still need the original menu when file attachment is unavailable.
+		let better_upload_button = self.better_upload_button && can_attach;
+		let keyboard_menu = better_upload_button
+			&& attach.has_focus()
+			&& attach
+				.ctx
+				.input_mut(|input| input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10));
+		let menu_requested = attach.secondary_clicked() || keyboard_menu;
+		let action =
+			vencord_mods::upload_button_action(menu_requested, better_upload_button.into());
+		if action == vencord_mods::UploadButtonAction::OpenFilePicker && attach.clicked() {
+			self.attach_requested = true;
+		}
+		let popup = egui::Popup::menu(attach).id(attach.id.with((
+			"composer-add",
+			state.generation,
+			channel,
+		)));
+		let popup = if better_upload_button {
+			let open = match action {
+				vencord_mods::UploadButtonAction::OpenFilePicker => attach
+					.clicked()
+					.then_some(egui::SetOpenCommand::Bool(false)),
+				vencord_mods::UploadButtonAction::OpenMenu => {
+					menu_requested.then_some(egui::SetOpenCommand::Bool(true))
+				}
+			};
+			popup.open_memory(open)
+		} else {
+			popup
+		};
+		popup.show(|ui| {
+			ui.set_min_width(200.0);
+			ui.spacing_mut().button_padding = egui::vec2(8.0, 6.0);
+			// Discord-style rows: the glyph follows the row's text colour, so it dims when disabled.
+			let item = |icon: icons::Icon, key: &str| {
+				egui::Button::new((
+					egui::Atom::paint(egui::Vec2::splat(18.0), move |ui, args| {
+						icons::paint(ui.painter(), icon, args.rect, args.fallback_text_color);
+					}),
+					crate::i18n::translate(key),
+				))
+			};
+			if ui
+				.add_enabled(
+					can_attach,
+					item(icons::Icon::File, "lib-ime-updates-text-attach-files"),
+				)
+				.clicked()
+			{
+				self.attach_requested = true;
+				ui.close();
+			}
+			if ui
+				.add_enabled(
+					can_create_poll,
+					item(icons::Icon::ChartBar, "lib-ime-updates-text-create-a-poll"),
+				)
+				.clicked()
+			{
+				self.poll_creator.open(state, channel);
+				ui.close();
+			}
+		});
+	}
+
 	fn composer(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -3476,29 +3559,13 @@ impl MessagingUi {
                         self.extensions.composer_menu(ui, state);
                     }
                     if let Some(attach) = attach {
-                        egui::Popup::menu(&attach)
-                            .id(attach.id.with(("composer-add", state.generation, channel)))
-                            .show(|ui| {
-                                ui.set_min_width(200.0);
-                                ui.spacing_mut().button_padding = egui::vec2(8.0, 6.0);
-                                // Discord-style rows: the glyph follows the row's text colour, so it dims when disabled.
-                                let item = |icon: icons::Icon, key: &str| {
-                                    egui::Button::new((
-                                        egui::Atom::paint(egui::Vec2::splat(18.0), move |ui, args| {
-                                            icons::paint(ui.painter(), icon, args.rect, args.fallback_text_color);
-                                        }),
-                                        crate::i18n::translate(key),
-                                    ))
-                                };
-                                if ui.add_enabled(can_attach, item(icons::Icon::File, "lib-ime-updates-text-attach-files")).clicked() {
-                                    self.attach_requested = true;
-                                    ui.close();
-                                }
-                                if ui.add_enabled(can_create_poll, item(icons::Icon::ChartBar, "lib-ime-updates-text-create-a-poll")).clicked() {
-                                    self.poll_creator.open(state, channel);
-                                    ui.close();
-                                }
-                            });
+                        self.attachment_control(
+                            &attach,
+                            state,
+                            channel,
+                            can_attach,
+                            can_create_poll,
+                        );
                     }
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -4301,15 +4368,18 @@ impl MessagingUi {
 				Err(message) => state.status = message,
 			}
 		}
-		markdown::confirm_external_link(
+		let confirm_external_links = self.external_link_confirmation_required();
+		markdown::confirm_external_link_with_native(
 			&ctx,
 			&mut self.timeline.browser_opening,
-			self.reading_preferences.confirm_external_links,
+			confirm_external_links,
+			self.open_in_app,
 		);
-		markdown::confirm_external_link(
+		markdown::confirm_external_link_with_native(
 			&ctx,
 			&mut self.timeline.opening,
-			self.reading_preferences.confirm_external_links,
+			confirm_external_links,
+			self.open_in_app,
 		);
 		let colors = crate::design::palette(ui);
 		let background = crate::design::window_palette(ui);
@@ -4850,11 +4920,15 @@ impl MessagingUi {
 							.reading_preferences
 							.double_click_reaction_enabled
 							.then_some(self.reading_preferences.double_click_emoji());
+						self.timeline.message_click_actions = self.message_click_actions;
+						self.timeline.show_all_message_buttons = self.show_all_message_buttons;
 						self.timeline.instant_scrolling =
 							!self.reading_preferences.smooth_scrolling;
 						self.timeline.extension_actions = self.extensions.message_actions();
+						let quick_reaction_limit =
+							vencord_mods::quick_reaction_limit(0, self.more_quick_reactions.into());
 						self.timeline.quick_reactions =
-							Some(self.reaction_picker.quick_reactions());
+							Some(self.reaction_picker.quick_reactions(quick_reaction_limit));
 						let mut seen = std::collections::BTreeSet::new();
 						let author_lookup: Vec<_> = state
 							.timeline
@@ -5315,7 +5389,8 @@ impl MessagingUi {
 				&mut self.avatars,
 				&mut self.profile_link,
 				&mut self.profile_formatted,
-				self.reading_preferences.confirm_external_links,
+				confirm_external_links,
+				self.open_in_app,
 				anchor,
 				&mut self.profile,
 			) {

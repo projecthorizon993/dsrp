@@ -680,6 +680,8 @@ pub const fn should_show_all_message_buttons(shift_held: bool, state: ModState) 
 	state.is_enabled() || shift_held
 }
 
+pub(crate) const MAX_QUICK_REACTIONS: usize = 20;
+
 /// `moreQuickReactions`: returns the maximum number of quick reaction buttons on a message.
 #[must_use]
 pub const fn quick_reaction_limit(custom_limit: usize, state: ModState) -> usize {
@@ -688,8 +690,8 @@ pub const fn quick_reaction_limit(custom_limit: usize, state: ModState) -> usize
 	}
 	if custom_limit == 0 {
 		6
-	} else if custom_limit > 20 {
-		20
+	} else if custom_limit > MAX_QUICK_REACTIONS {
+		MAX_QUICK_REACTIONS
 	} else {
 		custom_limit
 	}
