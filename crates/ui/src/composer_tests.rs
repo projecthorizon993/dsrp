@@ -3731,7 +3731,7 @@ fn external_link_mods_use_real_timeline_and_profile_confirmation_sinks() {
 			if profile {
 				state.profile = Some(client_core::profile::ProfileView {
 					user: user.id,
-					guild: None,
+					guild: Some(Id(10)),
 					request: 0,
 					loading: false,
 					error: None,
