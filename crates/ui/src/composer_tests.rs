@@ -3696,7 +3696,7 @@ fn open_in_app_emits_native_urls_and_leaves_other_links_for_confirmation() {
 	let ctx = egui::Context::default();
 	let raw = "https://open.spotify.com/track/abc";
 	let mut opening = Some(raw.to_owned());
-	markdown::confirm_external_link_with_native(&ctx, &mut opening, true, false);
+	markdown::confirm_external_link_with_native(&ctx, &mut opening, false, false);
 	assert!(opening.is_none());
 	assert_eq!(emitted_url(&ctx), Some(raw.to_owned()));
 
