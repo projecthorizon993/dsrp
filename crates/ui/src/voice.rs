@@ -602,7 +602,7 @@ impl MessagingUi {
 	) {
 		let target = (entry.guild, entry.channel, entry.participant.user);
 		let (popup_width, media_size) =
-			stream_preview_metrics(self.bigger_stream_preview, row.ctx.screen_rect());
+			stream_preview_metrics(self.bigger_stream_preview, row.ctx.content_rect());
 		let mut tooltip = egui::Tooltip::for_enabled(row)
 			.gap(8.0)
 			.width(popup_width)

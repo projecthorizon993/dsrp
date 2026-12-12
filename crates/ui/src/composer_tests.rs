@@ -3659,6 +3659,17 @@ fn emitted_url(ctx: &egui::Context) -> Option<String> {
 	})
 }
 
+fn full_output_url(output: &egui::FullOutput) -> Option<String> {
+	output
+		.platform_output
+		.commands
+		.iter()
+		.find_map(|command| match command {
+			egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+			_ => None,
+		})
+}
+
 #[test]
 fn open_in_app_emits_native_urls_and_leaves_other_links_for_confirmation() {
 	for (raw, expected) in [
@@ -3718,20 +3729,28 @@ fn external_link_mods_use_real_timeline_and_profile_confirmation_sinks() {
 			};
 			view.reading_preferences.confirm_external_links = true;
 			if profile {
+				state.profile = Some(client_core::profile::ProfileView {
+					user: user.id,
+					guild: None,
+					request: 0,
+					loading: false,
+					error: None,
+					data: None,
+				});
 				view.profile.open_full(user);
 				view.profile_link = Some("https://example.com".into());
 			} else {
 				view.timeline.opening = Some("https://example.com".into());
 			}
-			ctx.run_ui(Default::default(), |ui| {
+			let output = ctx.run_ui(Default::default(), |ui| {
 				view.show(ui, &mut state);
-			})
-			.drop_without_applying_deltas();
+			});
 			assert_eq!(
-				emitted_url(&ctx).as_deref(),
+				full_output_url(&output).as_deref(),
 				trusted.then_some("https://example.com/"),
 				"profile={profile}, trusted={trusted}"
 			);
+			output.drop_without_applying_deltas();
 			let pending = if profile {
 				&view.profile_link
 			} else {
@@ -3752,12 +3771,45 @@ fn open_in_app_uses_real_routing_and_preserves_internal_discord_navigation() {
 		..Default::default()
 	};
 	view.timeline.opening = Some("https://open.spotify.com/track/abc".into());
-	ctx.run_ui(Default::default(), |ui| {
+	let output = ctx.run_ui(Default::default(), |ui| {
 		view.show(ui, &mut state);
-	})
-	.drop_without_applying_deltas();
-	assert_eq!(emitted_url(&ctx).as_deref(), Some("spotify:track:abc"));
+	});
+	assert_eq!(
+		full_output_url(&output).as_deref(),
+		Some("spotify:track:abc")
+	);
+	output.drop_without_applying_deltas();
 	assert!(view.timeline.opening.is_none());
+
+	let ctx = egui::Context::default();
+	let mut view = MessagingUi {
+		always_trust: true,
+		..Default::default()
+	};
+	view.timeline.opening = Some("https://open.spotify.com/track/abc".into());
+	let output = ctx.run_ui(Default::default(), |ui| {
+		view.show(ui, &mut state);
+	});
+	assert_eq!(
+		full_output_url(&output).as_deref(),
+		Some("https://open.spotify.com/track/abc")
+	);
+	output.drop_without_applying_deltas();
+	assert!(view.timeline.opening.is_none());
+
+	let ctx = egui::Context::default();
+	let mut view = MessagingUi {
+		open_in_app: true,
+		..Default::default()
+	};
+	view.reading_preferences.confirm_external_links = true;
+	view.timeline.opening = Some("https://example.com/search?q=rust".into());
+	let output = ctx.run_ui(Default::default(), |ui| {
+		view.show(ui, &mut state);
+	});
+	assert!(full_output_url(&output).is_none());
+	output.drop_without_applying_deltas();
+	assert!(view.timeline.opening.is_some());
 
 	let ctx = egui::Context::default();
 	let mut view = MessagingUi {
@@ -3766,11 +3818,11 @@ fn open_in_app_uses_real_routing_and_preserves_internal_discord_navigation() {
 	};
 	view.timeline.opening = Some("https://discord.com/channels/10/20/100".into());
 	let mut commands = Vec::new();
-	ctx.run_ui(Default::default(), |ui| {
+	let output = ctx.run_ui(Default::default(), |ui| {
 		commands = view.show(ui, &mut state);
-	})
-	.drop_without_applying_deltas();
-	assert!(emitted_url(&ctx).is_none());
+	});
+	assert!(full_output_url(&output).is_none());
+	output.drop_without_applying_deltas();
 	assert!(view.timeline.opening.is_none());
 	assert!(commands.iter().any(|command| matches!(
 		command,
