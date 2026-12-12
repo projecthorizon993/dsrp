@@ -81,11 +81,12 @@ fn endpoint(raw: &str) -> Result<String, &'static str> {
 	};
 	let mut url = url::Url::parse(&address).map_err(|_| "Invalid Discord voice endpoint")?;
 	let host = url.host_str().ok_or("Missing Discord voice host")?;
-	if url.scheme() != "wss"
-		|| !host.ends_with(".discord.media")
-		|| url.username() != ""
-		|| url.password().is_some()
-	{
+	let valid_host = host
+		.strip_suffix(".discord.media")
+		.is_some_and(|subdomain| {
+			!subdomain.is_empty() && subdomain.split('.').all(|label| !label.is_empty())
+		});
+	if url.scheme() != "wss" || !valid_host || url.username() != "" || url.password().is_some() {
 		return Err("Voice endpoint is outside Discord media");
 	}
 	url.set_query(Some("v=8"));
@@ -1922,10 +1923,20 @@ mod tests {
 			endpoint("wss://voice-1.discord.media:8443/voice%2Fsession").as_deref(),
 			Ok("wss://voice-1.discord.media:8443/voice%2Fsession?v=8")
 		);
+		assert_eq!(
+			endpoint("wss://eu-west.voice-1.discord.media:8443/nested/route").as_deref(),
+			Ok("wss://eu-west.voice-1.discord.media:8443/nested/route?v=8")
+		);
 		for bad in [
 			"",
 			"127.0.0.1",
 			"voice.discord.media.evil.test",
+			".discord.media",
+			"voice..discord.media",
+			"wss://.discord.media/voice",
+			"wss://voice..discord.media/voice",
+			"//.discord.media/voice",
+			"//voice..discord.media/voice",
 			"evil.test/voice.discord.media",
 			"//voice.discord.media.evil.test/voice",
 			"ws://voice.discord.media/voice",
