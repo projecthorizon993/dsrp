@@ -3635,3 +3635,53 @@ fn rendering_does_not_hide_saved_drafts_and_clears_survive_hydration() {
 	);
 	assert_eq!(messaging.draft_changes, [Id(1), Id(1)]);
 }
+
+#[test]
+fn always_trust_changes_the_confirmation_gate_without_overwriting_reading_preferences() {
+	let mut view = MessagingUi::default();
+	view.reading_preferences.confirm_external_links = true;
+	assert!(view.external_link_confirmation_required());
+	view.always_trust = true;
+	assert!(!view.external_link_confirmation_required());
+	assert!(view.reading_preferences.confirm_external_links);
+	view.reading_preferences.confirm_external_links = false;
+	assert!(!view.external_link_confirmation_required());
+	view.always_trust = false;
+	assert!(!view.external_link_confirmation_required());
+}
+
+#[test]
+fn open_in_app_emits_native_urls_and_leaves_other_links_for_confirmation() {
+	for (raw, expected) in [
+		(
+			"https://open.spotify.com/track/abc?si=tracker",
+			"spotify:track:abc",
+		),
+		(
+			"https://store.steampowered.com/app/123",
+			"steam://openurl/https://store.steampowered.com/app/123",
+		),
+		(
+			"https://discord.com/channels/1/2/3",
+			"discord://-/channels/1/2/3",
+		),
+	] {
+		let ctx = egui::Context::default();
+		let mut opening = Some(raw.to_owned());
+		MessagingUi::open_in_app_link(&ctx, &mut opening, true);
+		assert!(opening.is_none());
+		let emitted = ctx.output_mut(|output| output.open_url.clone());
+		assert_eq!(emitted.map(|open| open.url), Some(expected.to_owned()));
+	}
+
+	for (enabled, raw) in [
+		(false, "https://open.spotify.com/track/abc"),
+		(true, "https://example.com/search?q=rust"),
+	] {
+		let ctx = egui::Context::default();
+		let mut opening = Some(raw.to_owned());
+		MessagingUi::open_in_app_link(&ctx, &mut opening, enabled);
+		assert_eq!(opening.as_deref(), Some(raw));
+		assert!(ctx.output_mut(|output| output.open_url.clone()).is_none());
+	}
+}
