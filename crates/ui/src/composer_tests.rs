@@ -299,6 +299,99 @@ fn emoticon_conversion_composer_on_off_and_rejected_sends_keep_raw_drafts() {
 }
 
 #[test]
+fn clear_urls_changes_the_final_send_command_only_when_enabled() {
+	let dirty = "See https://youtu.be/abc?si=tracker123&t=42";
+	let cleaned = "See https://youtu.be/abc?t=42";
+	for (enabled, expected) in [(false, dirty), (true, cleaned)] {
+		let mut state = edit_state();
+		let channel = state.selected.unwrap();
+		state.drafts.insert(channel, dirty.into());
+		let mut view = MessagingUi {
+			clear_urls: enabled,
+			..Default::default()
+		};
+		let mut commands = vec![];
+		view.submit_composer(&mut state, &egui::Context::default(), &mut commands);
+		assert!(
+			matches!(commands.as_slice(), [Command::Send { content, .. }] if content == expected),
+			"clear_urls={enabled}"
+		);
+	}
+}
+
+#[test]
+fn better_upload_button_drives_real_attach_request_and_menu_sinks() {
+	for (enabled, button, expect_attach, expect_menu) in [
+		(false, egui::PointerButton::Primary, false, true),
+		(true, egui::PointerButton::Primary, true, false),
+		(true, egui::PointerButton::Secondary, false, true),
+	] {
+		let ctx = egui::Context::default();
+		let state = edit_state();
+		let channel = state.selected.unwrap();
+		let mut view = MessagingUi {
+			better_upload_button: enabled,
+			..Default::default()
+		};
+		let mut frame = |events| {
+			let mut attach_rect = None;
+			let mut menu_id = None;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(400.0, 300.0),
+					)),
+					events,
+					focused: true,
+					..Default::default()
+				},
+				|ui| {
+					let attach = icons::button(
+						ui,
+						icons::Icon::Attach,
+						28.0,
+						&crate::i18n::translate("lib-ime-updates-text-attach-files"),
+					);
+					attach_rect = Some(attach.rect);
+					menu_id = Some(attach.id.with(("composer-add", state.generation, channel)));
+					view.attachment_control(&attach, &state, channel, true, true);
+				},
+			);
+			output.drop_without_applying_deltas();
+			(
+				attach_rect.expect("attachment control"),
+				menu_id.expect("attachment menu"),
+			)
+		};
+		frame(vec![]);
+		let (attach_rect, menu_id) = frame(vec![]);
+		let point = attach_rect.center();
+		for pressed in [true, false] {
+			frame(vec![
+				egui::Event::PointerMoved(point),
+				egui::Event::PointerButton {
+					pos: point,
+					button,
+					pressed,
+					modifiers: egui::Modifiers::NONE,
+				},
+			]);
+		}
+		frame(vec![]);
+		assert_eq!(
+			view.attach_requested, expect_attach,
+			"enabled={enabled}, button={button:?}"
+		);
+		assert_eq!(
+			egui::Popup::is_id_open(&ctx, menu_id),
+			expect_menu,
+			"enabled={enabled}, button={button:?}"
+		);
+	}
+}
+
+#[test]
 fn emoticon_conversion_edits_wait_for_confirmation_and_keep_raw_text_on_failure() {
 	for success in [false, true] {
 		let mut state = edit_state();

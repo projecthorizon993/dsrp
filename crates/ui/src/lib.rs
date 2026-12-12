@@ -2710,7 +2710,8 @@ impl MessagingUi {
 			return;
 		}
 		let clean_links = self.interface_tweak_on(extensions::InterfaceTweak::CleanOutgoingLinks);
-		let original_draft = if self.convert_emoticons || clean_links {
+		let clear_urls = self.clear_urls;
+		let original_draft = if self.convert_emoticons || clean_links || clear_urls {
 			let convert_emoticons = self.convert_emoticons;
 			state.drafts.get_mut(&channel).map(|draft| {
 				let mut converted = if convert_emoticons {
@@ -2719,6 +2720,9 @@ impl MessagingUi {
 					draft.clone()
 				};
 				if clean_links && let Some(cleaned) = clean_links::clean(&converted) {
+					converted = cleaned;
+				}
+				if let Some(cleaned) = vencord_mods::clear_urls(&converted, clear_urls.into()) {
 					converted = cleaned;
 				}
 				std::mem::replace(draft, converted)
@@ -2816,6 +2820,76 @@ impl MessagingUi {
 			});
 		ui.add_space(8.0);
 	}
+	fn attachment_control(
+		&mut self,
+		attach: &egui::Response,
+		state: &State,
+		channel: Id,
+		can_attach: bool,
+		can_create_poll: bool,
+	) {
+		// Poll-only composers still need the original menu when file attachment is unavailable.
+		let better_upload_button = self.better_upload_button && can_attach;
+		let action = vencord_mods::upload_button_action(
+			attach.secondary_clicked(),
+			better_upload_button.into(),
+		);
+		if action == vencord_mods::UploadButtonAction::OpenFilePicker && attach.clicked() {
+			self.attach_requested = true;
+		}
+		let popup = egui::Popup::menu(attach).id(attach.id.with((
+			"composer-add",
+			state.generation,
+			channel,
+		)));
+		let popup = if better_upload_button {
+			let open = match action {
+				vencord_mods::UploadButtonAction::OpenFilePicker => attach
+					.clicked()
+					.then_some(egui::SetOpenCommand::Bool(false)),
+				vencord_mods::UploadButtonAction::OpenMenu => attach
+					.secondary_clicked()
+					.then_some(egui::SetOpenCommand::Bool(true)),
+			};
+			popup.open_memory(open)
+		} else {
+			popup
+		};
+		popup.show(|ui| {
+			ui.set_min_width(200.0);
+			ui.spacing_mut().button_padding = egui::vec2(8.0, 6.0);
+			// Discord-style rows: the glyph follows the row's text colour, so it dims when disabled.
+			let item = |icon: icons::Icon, key: &str| {
+				egui::Button::new((
+					egui::Atom::paint(egui::Vec2::splat(18.0), move |ui, args| {
+						icons::paint(ui.painter(), icon, args.rect, args.fallback_text_color);
+					}),
+					crate::i18n::translate(key),
+				))
+			};
+			if ui
+				.add_enabled(
+					can_attach,
+					item(icons::Icon::File, "lib-ime-updates-text-attach-files"),
+				)
+				.clicked()
+			{
+				self.attach_requested = true;
+				ui.close();
+			}
+			if ui
+				.add_enabled(
+					can_create_poll,
+					item(icons::Icon::ChartBar, "lib-ime-updates-text-create-a-poll"),
+				)
+				.clicked()
+			{
+				self.poll_creator.open(state, channel);
+				ui.close();
+			}
+		});
+	}
+
 	fn composer(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -3476,29 +3550,13 @@ impl MessagingUi {
                         self.extensions.composer_menu(ui, state);
                     }
                     if let Some(attach) = attach {
-                        egui::Popup::menu(&attach)
-                            .id(attach.id.with(("composer-add", state.generation, channel)))
-                            .show(|ui| {
-                                ui.set_min_width(200.0);
-                                ui.spacing_mut().button_padding = egui::vec2(8.0, 6.0);
-                                // Discord-style rows: the glyph follows the row's text colour, so it dims when disabled.
-                                let item = |icon: icons::Icon, key: &str| {
-                                    egui::Button::new((
-                                        egui::Atom::paint(egui::Vec2::splat(18.0), move |ui, args| {
-                                            icons::paint(ui.painter(), icon, args.rect, args.fallback_text_color);
-                                        }),
-                                        crate::i18n::translate(key),
-                                    ))
-                                };
-                                if ui.add_enabled(can_attach, item(icons::Icon::File, "lib-ime-updates-text-attach-files")).clicked() {
-                                    self.attach_requested = true;
-                                    ui.close();
-                                }
-                                if ui.add_enabled(can_create_poll, item(icons::Icon::ChartBar, "lib-ime-updates-text-create-a-poll")).clicked() {
-                                    self.poll_creator.open(state, channel);
-                                    ui.close();
-                                }
-                            });
+                        self.attachment_control(
+                            &attach,
+                            state,
+                            channel,
+                            can_attach,
+                            can_create_poll,
+                        );
                     }
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

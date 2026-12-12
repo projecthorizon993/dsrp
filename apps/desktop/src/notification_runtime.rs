@@ -24,6 +24,7 @@ pub struct Runtime {
 	badge: Option<u32>,
 	badge_check: Option<Instant>,
 	badge_status: &'static str,
+	no_system_badge: bool,
 }
 impl Runtime {
 	fn ring_cue(&mut self, ringing: Option<(Id, Sound)>, now: Instant) -> Option<Sound> {
@@ -55,6 +56,22 @@ impl Runtime {
 		}
 		self.badge = None;
 	}
+	fn sync_badge(
+		&mut self,
+		mentions: u32,
+		no_system_badge: bool,
+		supported: bool,
+		set: impl FnOnce(u32) -> Result<(), &'static str>,
+	) {
+		let count = ui::vencord_mods::effective_system_badge_count(
+			mentions as usize,
+			no_system_badge.into(),
+		) as u32;
+		if supported && self.badge != Some(count) {
+			self.badge_status = set(count).err().unwrap_or("");
+			self.badge = Some(count);
+		}
+	}
 	/// Returns a coalesced desktop alert request. Sound is independent of desktop alerts.
 	pub fn poll(
 		&mut self,
@@ -68,6 +85,8 @@ impl Runtime {
 		let audible = live && ui.own_presence.status != PresenceStatus::DoNotDisturb;
 		let options = ui.notification_options;
 		let badges = platform::badge::supported() && options.unread_badge;
+		let no_system_badge_changed = self.no_system_badge != ui.no_system_badge;
+		self.no_system_badge = ui.no_system_badge;
 		if options != self.options || (self.was_audible && !audible) {
 			self.sounds.stop();
 			self.options = options;
@@ -131,7 +150,11 @@ impl Runtime {
 		// Counts only change while frames run, so an idle window needs no badge timer: a
 		// throttled frame schedules one follow-up recount, and then the window can sleep.
 		let since = self.badge_check.map(|time| time.elapsed());
-		if since.is_none_or(|since| since >= Duration::from_secs(1)) || !badges || !live {
+		if since.is_none_or(|since| since >= Duration::from_secs(1))
+			|| no_system_badge_changed
+			|| !badges
+			|| !live
+		{
 			self.badge_check = Some(Instant::now());
 			let pings = if live && badges {
 				state
@@ -151,10 +174,12 @@ impl Runtime {
 			} else {
 				0
 			};
-			if platform::badge::supported() && self.badge != Some(pings) {
-				self.badge_status = platform::badge::set(window, pings).err().unwrap_or("");
-				self.badge = Some(pings);
-			}
+			self.sync_badge(
+				pings,
+				ui.no_system_badge,
+				platform::badge::supported(),
+				|count| platform::badge::set(window, count),
+			);
 		} else if let Some(since) = since {
 			ctx.request_repaint_after(Duration::from_secs(1).saturating_sub(since));
 		}
@@ -201,5 +226,19 @@ mod tests {
 		assert_eq!(runtime.ring_cue(None, now + Duration::from_secs(9)), None);
 		assert!(runtime.ring.is_none());
 		assert_eq!(runtime.ring_cue(None, now + Duration::from_secs(15)), None);
+	}
+
+	#[test]
+	fn system_badge_sink_suppresses_and_restores_the_real_count() {
+		let mut runtime = Runtime::default();
+		let mut applied = vec![];
+		for (no_system_badge, expected) in [(false, 7), (true, 0), (false, 7)] {
+			runtime.sync_badge(7, no_system_badge, true, |count| {
+				applied.push(count);
+				Ok(())
+			});
+			assert_eq!(runtime.badge, Some(expected));
+		}
+		assert_eq!(applied, [7, 0, 7]);
 	}
 }
