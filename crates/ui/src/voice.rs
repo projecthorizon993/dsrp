@@ -2037,11 +2037,15 @@ impl MessagingUi {
 		}
 		.on_hover_text(&hint)
 		.on_disabled_hover_text(hint);
-		if response.clicked()
-			&& crate::vencord_mods::should_join_vc(
-				response.double_clicked(),
-				self.vc_double_click.into(),
-			) {
+		// egui reports keyboard and AccessKit activation through `clicked`, not `clicked_by`.
+		let pointer_click = response.clicked_by(egui::PointerButton::Primary);
+		let non_pointer_click = response.clicked() && !pointer_click;
+		if non_pointer_click
+			|| (pointer_click
+				&& crate::vencord_mods::should_join_vc(
+					response.double_clicked(),
+					self.vc_double_click.into(),
+				)) {
 			self.request_call(state, channel, !guild && !incoming, commands);
 		}
 		response
@@ -5538,6 +5542,88 @@ mod tests {
 					})]
 				),
 				"enabled={enabled}, command count={}",
+				commands.len()
+			);
+		}
+	}
+
+	#[test]
+	fn vc_double_click_preserves_keyboard_and_accessibility_activation() {
+		for accessibility in [false, true] {
+			let mut state = test_support::demo_state();
+			state.demo = false;
+			assert!(matches!(
+				state.select(Id(25)),
+				Some(client_core::Command::History {
+					channel: Id(25),
+					..
+				})
+			));
+			let mut messaging = MessagingUi {
+				voice_available: true,
+				vc_double_click: true,
+				..Default::default()
+			};
+			let ctx = egui::Context::default();
+			ctx.enable_accesskit();
+			let mut commands = vec![];
+			let button_id = std::cell::Cell::new(egui::Id::NULL);
+			let screen_rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 100.0));
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(screen_rect),
+					focused: true,
+					..Default::default()
+				},
+				|ui| {
+					let response = messaging.call_button(ui, &mut state, Id(25), &mut commands);
+					if accessibility {
+						button_id.set(response.id);
+					} else {
+						response.request_focus();
+					}
+				},
+			)
+			.drop_without_applying_deltas();
+			assert!(commands.is_empty(), "setup must not join");
+			let activation = if accessibility {
+				egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+					action: egui::accesskit::Action::Click,
+					target_tree: egui::accesskit::TreeId::ROOT,
+					target_node: button_id.get().accesskit_id(),
+					data: None,
+				})
+			} else {
+				egui::Event::Key {
+					key: egui::Key::Enter,
+					physical_key: None,
+					pressed: true,
+					repeat: false,
+					modifiers: egui::Modifiers::NONE,
+				}
+			};
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(screen_rect),
+					events: vec![activation],
+					focused: true,
+					..Default::default()
+				},
+				|ui| {
+					messaging.call_button(ui, &mut state, Id(25), &mut commands);
+				},
+			)
+			.drop_without_applying_deltas();
+			assert!(
+				matches!(
+					commands.as_slice(),
+					[Command::Voice(client_core::voice::Command::Join {
+						channel: Id(25),
+						ring: false,
+						..
+					})]
+				),
+				"accessibility={accessibility}, command count={}",
 				commands.len()
 			);
 		}
