@@ -5479,6 +5479,7 @@ mod tests {
 			let mut time = 0.0;
 			let mut frame = |events: Vec<egui::Event>| {
 				time += 1.0 / 60.0;
+				let mut rect = egui::Rect::NOTHING;
 				let output = ctx.run_ui(
 					egui::RawInput {
 						screen_rect: Some(egui::Rect::from_min_size(
@@ -5491,12 +5492,11 @@ mod tests {
 						..Default::default()
 					},
 					|ui| {
-						messaging
+						rect = messaging
 							.call_button(ui, &mut state, Id(25), &mut commands.borrow_mut())
-							.rect
+							.rect;
 					},
 				);
-				let rect = output.inner;
 				output.drop_without_applying_deltas();
 				rect
 			};
