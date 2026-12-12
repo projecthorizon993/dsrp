@@ -14,6 +14,23 @@ use model::{
 
 /// Local mutes share the 64 per-user volume slots sent to the mixer.
 const MAX_USER_MUTES: usize = 64;
+const STREAM_PREVIEW_BASE: [u32; 2] = [300, 169];
+const STREAM_PREVIEW_SOURCE: [u32; 2] = [512, 288];
+
+fn stream_preview_metrics(enabled: bool, viewport: egui::Rect) -> (f32, egui::Vec2) {
+	let requested = crate::vencord_mods::stream_preview_size(
+		STREAM_PREVIEW_BASE,
+		Some(STREAM_PREVIEW_SOURCE),
+		enabled.into(),
+	);
+	let max_width = (viewport.width() - 48.0).max(40.0);
+	let max_height = (viewport.height() - 96.0).max(40.0);
+	let scale = (max_width / requested[0] as f32)
+		.min(max_height / requested[1] as f32)
+		.min(1.0);
+	let media = egui::vec2(requested[0] as f32 * scale, requested[1] as f32 * scale);
+	(media.x + 24.0, media)
+}
 
 pub(super) struct CallSwitch {
 	from: (Id, u64),
@@ -584,9 +601,11 @@ impl MessagingUi {
 		entry: &RosterEntry,
 	) {
 		let target = (entry.guild, entry.channel, entry.participant.user);
+		let (popup_width, media_size) =
+			stream_preview_metrics(self.bigger_stream_preview, row.ctx.screen_rect());
 		let mut tooltip = egui::Tooltip::for_enabled(row)
 			.gap(8.0)
-			.width(324.0)
+			.width(popup_width)
 			.accessible_name("Stream preview");
 		tooltip.popup = tooltip.popup.align(egui::RectAlign::RIGHT_START).frame(
 			egui::Frame::popup(&row.ctx.style_of(row.ctx.theme()))
@@ -608,7 +627,7 @@ impl MessagingUi {
 		}
 		let colors = design::palette(ui);
 		tooltip.show(|ui| {
-			ui.set_width(300.0);
+			ui.set_width(media_size.x);
 			ui.spacing_mut().item_spacing.y = 10.0;
 			ui.horizontal(|ui| {
 				ui.label(design::semibold(ui, "Streaming Now", 15.0).color(colors.text_strong));
@@ -637,13 +656,12 @@ impl MessagingUi {
 						height: 288,
 						..Default::default()
 					},
-					egui::vec2(300.0, 169.0),
+					media_size,
 					state.demo,
 					crate::avatars::Surface::Banner,
 				);
 			} else {
-				let (rect, _) =
-					ui.allocate_exact_size(egui::vec2(300.0, 169.0), egui::Sense::hover());
+				let (rect, _) = ui.allocate_exact_size(media_size, egui::Sense::hover());
 				ui.painter().rect_filled(rect, 8, colors.canvas);
 				let preview = state
 					.voice
@@ -5817,6 +5835,82 @@ mod tests {
 			messaging.stream_preview_request.is_none(),
 			"An uninterrupted hover requests only once"
 		);
+	}
+
+	#[test]
+	fn bigger_stream_preview_changes_real_popup_dimensions_and_clamps_viewport() {
+		fn contains_rect(shape: &egui::Shape, expected: egui::Vec2) -> bool {
+			match shape {
+				egui::Shape::Rect(rect) => {
+					(rect.rect.width() - expected.x).abs() < 0.01
+						&& (rect.rect.height() - expected.y).abs() < 0.01
+				}
+				egui::Shape::Vec(shapes) => {
+					shapes.iter().any(|shape| contains_rect(shape, expected))
+				}
+				_ => false,
+			}
+		}
+
+		for (enabled, expected) in [
+			(false, egui::vec2(300.0, 169.0)),
+			(true, egui::vec2(512.0, 288.0)),
+		] {
+			let mut state = test_support::voice_demo_state();
+			state.voice.roster = vec![RosterEntry {
+				guild: Id(10),
+				channel: Id(25),
+				participant: client_core::voice::Participant {
+					user: Id(2),
+					muted: false,
+					deafened: false,
+					server_muted: false,
+					server_deafened: false,
+					video: false,
+					streaming: true,
+				},
+				member: None,
+			}];
+			state.voice.preview = None;
+			let mut messaging = MessagingUi {
+				bigger_stream_preview: enabled,
+				..Default::default()
+			};
+			let ctx = egui::Context::default();
+			ctx.memory_mut(|memory| memory.set_everything_is_visible(true));
+			let input = || egui::RawInput {
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(900.0, 700.0),
+				)),
+				..Default::default()
+			};
+			ctx.run_ui(input(), |ui| {
+				ui.set_width(190.0);
+				messaging.voice_participant(ui, &state, &state.voice.roster[0]);
+			})
+			.drop_without_applying_deltas();
+			let output = ctx.run_ui(input(), |ui| {
+				ui.set_width(190.0);
+				messaging.voice_participant(ui, &state, &state.voice.roster[0]);
+			});
+			assert!(
+				output
+					.shapes
+					.iter()
+					.any(|shape| contains_rect(&shape.shape, expected)),
+				"enabled={enabled}"
+			);
+			output.drop_without_applying_deltas();
+		}
+
+		let (popup_width, media) = stream_preview_metrics(
+			true,
+			egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0)),
+		);
+		assert!((media.x - 352.0).abs() < 0.01);
+		assert!((media.y - 198.0).abs() < 0.01);
+		assert!((popup_width - 376.0).abs() < 0.01);
 	}
 
 	#[test]
