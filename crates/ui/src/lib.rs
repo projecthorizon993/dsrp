@@ -5116,13 +5116,9 @@ impl MessagingUi {
 						self.timeline.download.hide_attachments = self.hide_attachments;
 						self.timeline.download.no_mosaic = self.no_mosaic;
 						self.timeline.download.blur_nsfw = self.blur_nsfw;
-						self.timeline.download.nsfw_channel =
-							state.channel(channel).is_some_and(|c| {
-								c.name.to_ascii_lowercase().contains("nsfw")
-									|| c.topic
-										.as_deref()
-										.is_some_and(|t| t.to_ascii_lowercase().contains("nsfw"))
-							});
+						self.timeline.download.nsfw_channel = state
+							.channel(channel)
+							.is_some_and(|c| c.name.to_ascii_lowercase().contains("nsfw"));
 						self.timeline.download.image_link = self.image_link;
 						self.timeline.download.reverse_image_search = self.reverse_image_search;
 						self.timeline.download.copy_file_contents = self.copy_file_contents;
