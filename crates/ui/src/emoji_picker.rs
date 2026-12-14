@@ -317,6 +317,7 @@ pub(crate) struct Picker {
 	pub better_gif_picker: bool,
 	pub better_gif_alt_text: bool,
 	pub gif_provider_switcher: bool,
+	#[allow(dead_code)]
 	pub gif_provider: crate::vencord_mods::GifProvider,
 	pub greet_sticker_picker: bool,
 	stickers: crate::stickers::Browser,
@@ -535,6 +536,7 @@ impl Picker {
 		self.gif_query = query.chars().take(64).collect();
 		self.gif_changed_at = None;
 	}
+	#[allow(dead_code)]
 	pub(crate) fn handle_greet_wave_click(&mut self, is_secondary_click: bool) -> bool {
 		if crate::vencord_mods::should_open_greet_sticker_picker(
 			is_secondary_click,
@@ -559,6 +561,7 @@ impl Picker {
 			self.expression_cloner.into(),
 		)
 	}
+	#[allow(dead_code)]
 	pub(crate) fn active_gif_search_url(&self, query: &str) -> String {
 		crate::vencord_mods::gif_search_url(
 			query,

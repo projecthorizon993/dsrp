@@ -100,6 +100,7 @@ impl ServerMenu {
 		}
 		false
 	}
+	#[allow(dead_code)]
 	pub(crate) fn server_info_summary(&self, state: &State, guild: Id) -> Option<String> {
 		let g = state.guild(guild)?;
 		let role_count = state
@@ -113,6 +114,7 @@ impl ServerMenu {
 			self.server_info.into(),
 		)
 	}
+	#[allow(dead_code)]
 	pub(crate) fn guild_icon_cdn_url(&self, state: &State, guild: Id) -> Option<String> {
 		let hash = state.guild(guild)?.icon.as_deref()?;
 		crate::vencord_mods::cdn_guild_icon_url(guild.0, hash, self.view_icons.into())

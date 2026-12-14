@@ -208,6 +208,7 @@ fn drop_move(
 pub(super) struct Cache {
 	key: Option<CacheKey>,
 	rows: Vec<CachedRow>,
+	#[allow(dead_code)]
 	pinned_dms: crate::vencord_mods::PinnedDms,
 	last_channel_memory: crate::vencord_mods::LastChannelMemory,
 }
@@ -497,12 +498,14 @@ fn kind_label(kind: u8) -> &'static str {
 }
 
 impl MessagingUi {
+	#[allow(dead_code)]
 	pub(crate) fn toggle_pin_dm(&mut self, channel_id: Id) {
 		self.channel_cache
 			.pinned_dms
 			.toggle_pin(channel_id.0, self.pin_dms.into());
 		self.channel_cache.invalidate();
 	}
+	#[allow(dead_code)]
 	pub(crate) fn pinned_dm_ids(&self) -> Vec<Id> {
 		self.channel_cache
 			.pinned_dms
@@ -519,6 +522,7 @@ impl MessagingUi {
 			self.keep_current_channel.into(),
 		);
 	}
+	#[allow(dead_code)]
 	pub(crate) fn restore_current_channel(&self) -> Option<(Option<Id>, Id)> {
 		self.channel_cache
 			.last_channel_memory

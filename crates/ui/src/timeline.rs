@@ -1848,11 +1848,13 @@ impl TimelineView {
 		target
 	}
 
+	#[allow(dead_code)]
 	pub(super) fn log_message_edit(&mut self, id: Id, previous_content: &str) {
 		self.message_log
 			.log_edit(id.0, previous_content, self.message_logger.into());
 	}
 
+	#[allow(dead_code)]
 	pub(super) fn log_message_delete(&mut self, id: Id, content: &str) {
 		self.message_log
 			.log_delete(id.0, content, self.message_logger.into());
@@ -1890,10 +1892,12 @@ impl TimelineView {
 		);
 	}
 
+	#[allow(dead_code)]
 	pub(super) fn avatar_crop_zoom_limit(&self) -> f32 {
 		crate::vencord_mods::max_avatar_crop_zoom(self.unlocked_avatar_zoom.into())
 	}
 
+	#[allow(dead_code)]
 	pub(super) fn author_presence_shape(
 		&self,
 		kind: crate::vencord_mods::PresenceKind,
@@ -1901,18 +1905,22 @@ impl TimelineView {
 		crate::vencord_mods::presence_shape(kind, self.color_sighted.into())
 	}
 
+	#[allow(dead_code)]
 	pub(super) fn suppress_typing_broadcast(&self) -> bool {
 		crate::vencord_mods::should_suppress_typing_broadcast(self.silent_typing.into())
 	}
 
+	#[allow(dead_code)]
 	pub(super) fn can_attach_while_editing(&self) -> bool {
 		crate::vencord_mods::can_add_attachments_on_edit(self.add_attachments.into())
 	}
 
+	#[allow(dead_code)]
 	pub(super) fn chatbox_user_actions_enabled(&self) -> bool {
 		crate::vencord_mods::should_enable_chatbox_user_actions(self.full_user_in_chatbox.into())
 	}
 
+	#[allow(dead_code)]
 	pub(super) fn encode_waveform(&self, peaks: &[f32]) -> Option<Vec<u8>> {
 		crate::vencord_mods::encode_voice_waveform(peaks, self.voice_messages.into())
 	}

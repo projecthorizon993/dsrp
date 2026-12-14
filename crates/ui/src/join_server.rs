@@ -104,8 +104,11 @@ pub(super) struct JoinDialog {
 	icon_error: Option<&'static str>,
 	submitted: bool,
 	pub(crate) new_guild_settings: bool,
+	#[allow(dead_code)]
 	pub(crate) new_guild_muted: bool,
+	#[allow(dead_code)]
 	pub(crate) new_guild_suppress_everyone: bool,
+	#[allow(dead_code)]
 	pub(crate) new_guild_suppress_roles: bool,
 }
 
@@ -136,6 +139,7 @@ impl Default for JoinDialog {
 }
 
 impl JoinDialog {
+	#[allow(dead_code)]
 	pub(crate) fn effective_join_defaults(&self) -> crate::vencord_mods::GuildJoinDefaults {
 		crate::vencord_mods::effective_new_guild_defaults(
 			crate::vencord_mods::GuildJoinDefaults {

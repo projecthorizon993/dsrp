@@ -86,6 +86,7 @@ impl FolderUi {
 		self.key = Some(key);
 		true
 	}
+	#[allow(dead_code)]
 	fn toggle(&mut self, id: u64) {
 		self.toggle_with_single_open(id, false);
 	}
