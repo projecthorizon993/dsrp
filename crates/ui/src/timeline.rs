@@ -3237,7 +3237,7 @@ impl TimelineView {
 													);
 												}
 												if self.message_latency
-													&& let Some(ms) =
+													&& let Some((ms, _tier)) =
 														crate::vencord_mods::message_latency_ms(
 															0,
 															0,
@@ -4811,12 +4811,8 @@ impl TimelineView {
 			));
 		}
 		if self.embed_viewing.is_some() || self.viewing.is_some() {
-			let (scroll_delta, shift_held) = ui.input(|i| {
-				(
-					i.smooth_scroll_delta.y + i.raw_scroll_delta.y,
-					i.modifiers.shift,
-				)
-			});
+			let (scroll_delta, shift_held) =
+				ui.input(|i| (i.smooth_scroll_delta.y, i.modifiers.shift));
 			if scroll_delta != 0.0 {
 				self.apply_viewer_zoom_scroll(scroll_delta, shift_held);
 			}

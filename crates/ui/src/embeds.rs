@@ -640,6 +640,7 @@ pub fn show(
 													u,
 													crate::vencord_mods::ModState::Enabled,
 												)
+												.unwrap_or_else(|| u.to_owned())
 											} else if download.fix_youtube_embeds {
 												crate::vencord_mods::youtube_nocookie_embed_url(
 													u,

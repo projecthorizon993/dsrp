@@ -728,7 +728,7 @@ fn media_menu(
 					&url,
 					crate::vencord_mods::ModState::Enabled,
 				) {
-					if ui.button(format!("Search on {label}")).clicked() {
+					if ui.button(format!("Search on {label:?}")).clicked() {
 						*opening = Some(search_url);
 						ui.close();
 					}

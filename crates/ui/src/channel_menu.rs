@@ -436,6 +436,7 @@ impl ChannelMenu {
 		let Some(dialog) = &mut self.dialog else {
 			return;
 		};
+		dialog.permissions.permission_free_will = self.permission_free_will;
 		// Saved settings stay open, as in Discord: the saved values become the new baseline.
 		if dialog.kind == Kind::Edit
 			&& dialog.submitted
@@ -1147,7 +1148,6 @@ impl Dialog {
 		match self.page {
 			Page::Permissions => {
 				design::page_title(ui, "server-roles-editor-permissions");
-				self.permissions.permission_free_will = self.permission_free_will;
 				self.permissions
 					.show(ui, state, channel, &mut self.draft.overwrites);
 			}

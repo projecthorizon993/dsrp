@@ -23,10 +23,21 @@ const PREVIEW_TEXT_SIZE: f32 = 13.0;
 /// inside the message renderer, and threading the preference through every call site is
 /// not worth the churn. Set once per frame alongside the other preference syncs.
 static FIX_CODEBLOCK_GAP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static SHIKI_CODEBLOCKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether the gap below a code block is removed.
 pub fn fix_codeblock_gap() -> bool {
 	FIX_CODEBLOCK_GAP.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether `shikiCodeblocks` language label normalization is enabled.
+pub fn shiki_codeblocks() -> bool {
+	SHIKI_CODEBLOCKS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Applies [`shiki_codeblocks`]. Called once per frame alongside the other preference syncs.
+pub fn set_shiki_codeblocks(enabled: bool) {
+	SHIKI_CODEBLOCKS.store(enabled, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Applies [`fix_codeblock_gap`]. Called once per frame alongside the other preference syncs.
@@ -1910,17 +1921,6 @@ impl Formatted {
 		let width = ui.max_rect().width();
 		let body = egui::TextStyle::Body.resolve(ui.style());
 		let mono = FontId::monospace((body.size * 0.9).round().max(11.0));
-		static SHIKI_CODEBLOCKS: std::sync::atomic::AtomicBool =
-			std::sync::atomic::AtomicBool::new(false);
-
-		pub fn shiki_codeblocks() -> bool {
-			SHIKI_CODEBLOCKS.load(std::sync::atomic::Ordering::Relaxed)
-		}
-
-		pub fn set_shiki_codeblocks(enabled: bool) {
-			SHIKI_CODEBLOCKS.store(enabled, std::sync::atomic::Ordering::Relaxed);
-		}
-
 		let raw_label = block
 			.language
 			.map(crate::highlight::Language::name)
@@ -1931,6 +1931,7 @@ impl Formatted {
 				&raw_label,
 				crate::vencord_mods::ModState::Enabled,
 			)
+			.unwrap_or(raw_label)
 		} else {
 			raw_label
 		};

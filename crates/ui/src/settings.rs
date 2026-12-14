@@ -1048,10 +1048,9 @@ impl MessagingUi {
 						});
 					},
 				);
-				if let Some((surface, accent)) = self.effective_client_theme({
-					let base = self.primary_color.unwrap_or(design::DEFAULT_PRIMARY_COLOR);
-					[base.r(), base.g(), base.b()]
-				}) {
+				if let Some((surface, accent)) = self.effective_client_theme(
+					self.primary_color.unwrap_or(design::DEFAULT_PRIMARY_COLOR),
+				) {
 					design::hint(
 						ui,
 						&format!(

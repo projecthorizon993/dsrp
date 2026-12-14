@@ -934,7 +934,7 @@ impl MessagingUi {
 			self.attachment_files.clone()
 		}
 	}
-	pub(super) fn prepare_send_names(&self, channel: Id) -> Vec<String> {
+	pub(crate) fn prepare_send_names(&self, channel: Id) -> Vec<String> {
 		self.selected_files()
 			.iter()
 			.enumerate()
@@ -3390,8 +3390,8 @@ impl MessagingUi {
 				{
 					let [min, max] = range.sorted_cursors();
 					let chars: Vec<char> = draft.chars().collect();
-					let start = min.index.min(chars.len());
-					let end = max.index.min(chars.len());
+					let start = min.index.0.min(chars.len());
+					let end = max.index.0.min(chars.len());
 					let selected: String = chars[start..end].iter().collect();
 					vencord_mods::paste_url_with_selection(
 						&selected,
@@ -5122,7 +5122,7 @@ impl MessagingUi {
 						self.timeline.download.no_mosaic = self.no_mosaic;
 						self.timeline.download.blur_nsfw = self.blur_nsfw;
 						self.timeline.download.nsfw_channel =
-							channel.as_ref().is_some_and(|c| c.nsfw);
+							state.channel(channel).is_some_and(|c| c.nsfw);
 						self.timeline.download.image_link = self.image_link;
 						self.timeline.download.reverse_image_search = self.reverse_image_search;
 						self.timeline.download.copy_file_contents = self.copy_file_contents;
