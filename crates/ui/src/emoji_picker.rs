@@ -312,6 +312,13 @@ impl CustomMatches {
 pub(crate) struct Picker {
 	/// Lock custom emoji that need Nitro instead of offering them through image sharing.
 	pub hide_nitro_emojis: bool,
+	pub fav_emoji_first: bool,
+	pub expression_cloner: bool,
+	pub better_gif_picker: bool,
+	pub better_gif_alt_text: bool,
+	pub gif_provider_switcher: bool,
+	pub gif_provider: crate::vencord_mods::GifProvider,
+	pub greet_sticker_picker: bool,
 	stickers: crate::stickers::Browser,
 	reaction: Option<(Target, egui::Rect, egui::Id)>,
 	// ponytail: session-only Unicode usage; persist if cross-launch favorites are needed.
@@ -340,6 +347,13 @@ impl Default for Picker {
 		// Initialize the static catalog during application creation, outside rendering.
 		Self {
 			hide_nitro_emojis: false,
+			fav_emoji_first: false,
+			expression_cloner: false,
+			better_gif_picker: false,
+			better_gif_alt_text: false,
+			gif_provider_switcher: false,
+			gif_provider: crate::vencord_mods::GifProvider::default(),
+			greet_sticker_picker: false,
 			stickers: crate::stickers::Browser::default(),
 			reaction: None,
 			frequent: Vec::with_capacity(32),
@@ -513,9 +527,44 @@ impl Picker {
 		self.pending_open = true;
 		self.tab = Tab::Gifs;
 		self.focus = true;
-		self.gif_section = GifSection::Home;
+		self.gif_section =
+			match crate::vencord_mods::default_gif_picker_tab(self.better_gif_picker.into()) {
+				crate::vencord_mods::GifPickerTab::Favorites => GifSection::Favorites,
+				crate::vencord_mods::GifPickerTab::Trending => GifSection::Home,
+			};
 		self.gif_query = query.chars().take(64).collect();
 		self.gif_changed_at = None;
+	}
+	pub(crate) fn handle_greet_wave_click(&mut self, is_secondary_click: bool) -> bool {
+		if crate::vencord_mods::should_open_greet_sticker_picker(
+			is_secondary_click,
+			self.greet_sticker_picker.into(),
+		) {
+			self.open_stickers(None);
+			true
+		} else {
+			false
+		}
+	}
+	pub(crate) fn clone_expression_url(
+		&self,
+		id: u64,
+		is_sticker: bool,
+		animated: bool,
+	) -> Option<String> {
+		crate::vencord_mods::expression_clone_url(
+			id,
+			is_sticker,
+			animated,
+			self.expression_cloner.into(),
+		)
+	}
+	pub(crate) fn active_gif_search_url(&self, query: &str) -> String {
+		crate::vencord_mods::gif_search_url(
+			query,
+			self.gif_provider,
+			self.gif_provider_switcher.into(),
+		)
 	}
 	pub(crate) fn search_stickers(&mut self, query: &str) {
 		self.open_stickers(None);
@@ -539,6 +588,11 @@ impl Picker {
 							.any(|alias| alias.contains(&query))
 				})
 				.map(|(index, _)| index),
+		);
+		crate::vencord_mods::sort_favorite_emojis_first(
+			&mut self.matches,
+			|index| self.frequent.iter().any(|(fav, _)| fav == index),
+			self.fav_emoji_first.into(),
 		);
 	}
 	fn close_gifs(&mut self, state: &mut State, commands: &mut Vec<Command>) {
@@ -1614,6 +1668,25 @@ impl Picker {
 																hovered_source =
 																	source.map(|g| g.name.as_str());
 															}
+															if let Some((_, custom)) = custom_emoji
+																&& let Some(clone_url) = self
+																	.clone_expression_url(
+																		custom.id.0,
+																		false,
+																		custom.animated,
+																	) {
+																response.context_menu(|ui| {
+																	if ui
+																		.button("Copy Clone URL")
+																		.clicked()
+																	{
+																		ui.ctx().copy_text(
+																			clone_url.clone(),
+																		);
+																		ui.close();
+																	}
+																});
+															}
 															if response.clicked() && enabled {
 																if source.is_none() {
 																	used = Some(
@@ -1937,6 +2010,7 @@ impl Picker {
 								colors,
 								demo,
 								hovered,
+								self.better_gif_alt_text,
 							);
 							if grid_action.is_some() {
 								action = grid_action;
@@ -1988,6 +2062,7 @@ impl Picker {
 										colors,
 										demo,
 										hovered,
+										self.better_gif_alt_text,
 									);
 								}
 							}
@@ -2290,6 +2365,7 @@ fn gif_grid(
 	colors: &crate::design::Palette,
 	demo: bool,
 	hovered: &mut Option<String>,
+	better_gif_alt_text: bool,
 ) -> Option<GifAction> {
 	let mut action = None;
 	egui::ScrollArea::vertical()
@@ -2356,6 +2432,11 @@ fn gif_grid(
 						);
 					}
 				}
+				let alt_text = crate::vencord_mods::gif_alt_text(
+					(!gif.title.is_empty()).then_some(gif.title.as_str()),
+					&gif.url,
+					better_gif_alt_text.into(),
+				);
 				if lifted {
 					ui.painter().rect_stroke(
 						rect,
@@ -2363,11 +2444,7 @@ fn gif_grid(
 						egui::Stroke::new(2.0, colors.text_strong),
 						egui::StrokeKind::Inside,
 					);
-					*hovered = Some(if gif.title.is_empty() {
-						"GIF".to_owned()
-					} else {
-						gif.title.clone()
-					});
+					*hovered = Some(alt_text.clone());
 				}
 				if let Some(star) = &star {
 					let hot = star.hovered() || star.has_focus();
@@ -2391,13 +2468,12 @@ fn gif_grid(
 						)
 					});
 				}
-				let label = if gif.title.is_empty() {
+				let label = if alt_text == "GIF" {
 					crate::i18n::translate("emoji-picker-gif-grid-send-gif")
 				} else {
 					format!(
-						"{}: {}",
-						crate::i18n::translate("emoji-picker-gif-grid-send-gif"),
-						gif.title
+						"{}: {alt_text}",
+						crate::i18n::translate("emoji-picker-gif-grid-send-gif")
 					)
 				};
 				response
@@ -3793,5 +3869,73 @@ pub(crate) fn debug_gif_retry(state: &mut State) {
 			]);
 		}
 		assert!(matches!(picked, Some(Err(GifAction::Retry(None)))));
+	}
+
+	#[test]
+	fn picker_vencord_mods_enabled_vs_disabled() {
+		let mut picker = Picker::default();
+
+		// fav_emoji_first
+		let first_idx = picker.matches[0];
+		let later_idx = picker.matches[10];
+		picker.frequent.push((later_idx, 5));
+		picker.fav_emoji_first = false;
+		picker.filter();
+		assert_eq!(picker.matches[0], first_idx);
+		picker.fav_emoji_first = true;
+		picker.filter();
+		assert_eq!(picker.matches[0], later_idx);
+
+		// expression_cloner
+		assert_eq!(picker.clone_expression_url(42, false, true), None);
+		picker.expression_cloner = true;
+		assert_eq!(
+			picker.clone_expression_url(42, false, true).as_deref(),
+			Some("https://cdn.discordapp.com/emojis/42.gif?size=512")
+		);
+
+		// better_gif_picker
+		picker.better_gif_picker = false;
+		picker.open_gifs("");
+		assert!(matches!(picker.gif_section, GifSection::Home));
+		picker.better_gif_picker = true;
+		picker.open_gifs("");
+		assert!(matches!(picker.gif_section, GifSection::Favorites));
+
+		// better_gif_alt_text
+		assert_eq!(
+			crate::vencord_mods::gif_alt_text(
+				None,
+				"https://example.com/happy_cat.gif",
+				false.into()
+			),
+			"GIF"
+		);
+		assert_eq!(
+			crate::vencord_mods::gif_alt_text(
+				None,
+				"https://example.com/happy_cat.gif",
+				true.into()
+			),
+			"GIF: happy cat"
+		);
+
+		// gif_provider_switcher
+		picker.gif_provider = crate::vencord_mods::GifProvider::Tenor;
+		picker.gif_provider_switcher = false;
+		assert!(picker.active_gif_search_url("cats").contains("klipy.com"));
+		picker.gif_provider_switcher = true;
+		assert!(
+			picker
+				.active_gif_search_url("cats")
+				.contains("tenor.googleapis.com")
+		);
+
+		// greet_sticker_picker
+		picker.greet_sticker_picker = false;
+		assert!(!picker.handle_greet_wave_click(true));
+		picker.greet_sticker_picker = true;
+		assert!(picker.handle_greet_wave_click(true));
+		assert!(matches!(picker.tab, Tab::Stickers));
 	}
 }

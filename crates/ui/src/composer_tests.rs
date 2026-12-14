@@ -3852,3 +3852,89 @@ fn open_in_app_uses_real_routing_and_preserves_internal_discord_navigation() {
 		}
 	)));
 }
+
+#[test]
+fn composer_mods_anonymise_filenames_and_transform_outgoing_messages() {
+	let ctx = egui::Context::default();
+	let mut state = edit_state();
+	state.drafts.insert(Id(10), "see you +5m".into());
+
+	let mut disabled = MessagingUi::default();
+	disabled.preview_attachment("secret_report.pdf", 128, None);
+	let mut commands = Vec::new();
+	disabled.submit_composer(&mut state, &ctx, &mut commands);
+	assert!(matches!(
+		commands.as_slice(),
+		[Command::Send { content, attachments, .. }]
+			if content == "see you +5m" && attachments == &["secret_report.pdf".to_owned()]
+	));
+
+	let mut state = edit_state();
+	state.drafts.insert(Id(10), "see you +5m".into());
+	let mut enabled = MessagingUi {
+		anonymise_file_names: true,
+		send_timestamps: true,
+		..Default::default()
+	};
+	enabled.preview_attachment("secret_report.pdf", 128, None);
+	let mut commands = Vec::new();
+	enabled.submit_composer(&mut state, &ctx, &mut commands);
+	assert!(matches!(
+		commands.as_slice(),
+		[Command::Send { content, attachments, .. }]
+			if content.contains("<t:")
+				&& content.ends_with(":f>")
+				&& attachments.len() == 1
+				&& attachments[0] != "secret_report.pdf"
+				&& attachments[0].ends_with(".pdf")
+	));
+}
+
+#[test]
+fn composer_mods_friend_invites_and_spotify_share_and_preview_message() {
+	let ctx = egui::Context::default();
+	let mut state = edit_state();
+	state.drafts.insert(Id(10), "/create friend invite".into());
+	let mut view = MessagingUi {
+		friend_invites: true,
+		..Default::default()
+	};
+	let mut commands = Vec::new();
+	view.submit_composer(&mut state, &ctx, &mut commands);
+	assert!(commands.is_empty());
+	assert!(state.drafts.get(&Id(10)).is_none());
+
+	state.drafts.insert(
+		Id(10),
+		"/spotify track https://open.spotify.com/track/123".into(),
+	);
+	let mut view = MessagingUi {
+		spotify_share_commands: true,
+		..Default::default()
+	};
+	let mut commands = Vec::new();
+	view.submit_composer(&mut state, &ctx, &mut commands);
+	assert!(matches!(
+		commands.as_slice(),
+		[Command::Send { content, .. }] if content.contains("https://open.spotify.com/track/123")
+	));
+
+	let mut state = edit_state();
+	state.drafts.insert(Id(10), "Live preview check".into());
+	let mut view = MessagingUi {
+		preview_message: true,
+		..Default::default()
+	};
+	let output = ctx.run_ui(Default::default(), |ui| {
+		view.composer(ui, &mut state, Id(10), &ctx, &mut vec![]);
+	});
+	fn has_text(shape: &egui::Shape, needle: &str) -> bool {
+		match shape {
+			egui::Shape::Text(text) => text.galley.job.text.contains(needle),
+			egui::Shape::Vec(shapes) => shapes.iter().any(|s| has_text(s, needle)),
+			_ => false,
+		}
+	}
+	assert!(output.shapes.iter().any(|s| has_text(&s.shape, "Preview:")));
+	output.drop_without_applying_deltas();
+}

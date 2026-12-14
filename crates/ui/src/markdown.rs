@@ -1651,7 +1651,25 @@ impl Formatted {
 						reserve(ui);
 						let colors = crate::design::palette(ui);
 						let user = crate::mentions::find_user(id, render.users, render.source);
-						let label = crate::mentions::mention_label(id, render.users, render.source);
+						let label = if user.is_some() {
+							crate::mentions::mention_label(id, render.users, render.source)
+						} else {
+							let cached = render
+								.source
+								.and_then(|s| s.state.friend(id).map(|u| u.name.as_str()));
+							crate::vencord_mods::resolve_unknown_mention(
+								id.0,
+								cached,
+								crate::timeline::valid_user().into(),
+							)
+						};
+						if crate::vencord_mods::should_show_mention_avatars(
+							crate::timeline::mention_avatars().into(),
+						) && let Some(u) = user
+						{
+							let avatar = render.images.show(ui, u, 14.0, render.demo);
+							render.surface.keep(&avatar);
+						}
 						let response = crate::channel_pill::mention(
 							ui,
 							&label,
@@ -1892,11 +1910,30 @@ impl Formatted {
 		let width = ui.max_rect().width();
 		let body = egui::TextStyle::Body.resolve(ui.style());
 		let mono = FontId::monospace((body.size * 0.9).round().max(11.0));
-		let label = block
+		static SHIKI_CODEBLOCKS: std::sync::atomic::AtomicBool =
+			std::sync::atomic::AtomicBool::new(false);
+
+		pub fn shiki_codeblocks() -> bool {
+			SHIKI_CODEBLOCKS.load(std::sync::atomic::Ordering::Relaxed)
+		}
+
+		pub fn set_shiki_codeblocks(enabled: bool) {
+			SHIKI_CODEBLOCKS.store(enabled, std::sync::atomic::Ordering::Relaxed);
+		}
+
+		let raw_label = block
 			.language
 			.map(crate::highlight::Language::name)
 			.filter(|_| !block.tag.is_empty())
 			.map_or_else(|| block.tag.clone(), str::to_owned);
+		let label = if shiki_codeblocks() && !raw_label.is_empty() {
+			crate::vencord_mods::normalize_codeblock_lang(
+				&raw_label,
+				crate::vencord_mods::ModState::Enabled,
+			)
+		} else {
+			raw_label
+		};
 		let display = block.display.as_deref().unwrap_or(&block.code);
 		let display = if unindent() {
 			let lines: Vec<&str> = display.lines().collect();
@@ -5928,5 +5965,38 @@ mod tests {
 		} else {
 			display.to_owned()
 		}
+	}
+
+	#[test]
+	fn mention_avatars_and_valid_user_respect_enabled_and_disabled_states() {
+		crate::timeline::set_mention_avatars(false);
+		assert!(!crate::vencord_mods::should_show_mention_avatars(
+			crate::timeline::mention_avatars().into(),
+		));
+		crate::timeline::set_mention_avatars(true);
+		assert!(crate::vencord_mods::should_show_mention_avatars(
+			crate::timeline::mention_avatars().into(),
+		));
+		crate::timeline::set_mention_avatars(false);
+
+		crate::timeline::set_valid_user(false);
+		assert_eq!(
+			crate::vencord_mods::resolve_unknown_mention(
+				42,
+				Some("alice"),
+				crate::timeline::valid_user().into(),
+			),
+			"@unknown-user"
+		);
+		crate::timeline::set_valid_user(true);
+		assert_eq!(
+			crate::vencord_mods::resolve_unknown_mention(
+				42,
+				Some("alice"),
+				crate::timeline::valid_user().into(),
+			),
+			"@alice"
+		);
+		crate::timeline::set_valid_user(false);
 	}
 }

@@ -51,6 +51,7 @@ pub(super) struct ChannelMenu {
 	posts: crate::post_menu::PostMenu,
 	pub invite_requested: Option<(Id, Id)>,
 	pub shortcut_requested: Option<crate::shortcuts::Intent>,
+	pub(super) permission_free_will: bool,
 	requested: Option<(Id, Intent)>,
 	dialog: Option<Dialog>,
 	feedback: Option<Id>,
@@ -1146,6 +1147,7 @@ impl Dialog {
 		match self.page {
 			Page::Permissions => {
 				design::page_title(ui, "server-roles-editor-permissions");
+				self.permissions.permission_free_will = self.permission_free_will;
 				self.permissions
 					.show(ui, state, channel, &mut self.draft.overwrites);
 			}

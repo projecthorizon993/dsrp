@@ -54,9 +54,20 @@ pub struct SearchUi {
 	pub opening: Option<String>,
 	pub channel_reference: Option<Id>,
 	pub channel_reference_load: Option<Id>,
+	pub replace_google_search: bool,
+	pub search_engine: crate::vencord_mods::SearchEngine,
+	pub full_search_context: bool,
 }
 
 impl SearchUi {
+	/// Builds a web search URL using `replaceGoogleSearch` when enabled, or Google otherwise.
+	pub fn web_search_url(&self, query: &str) -> String {
+		crate::vencord_mods::search_url(
+			query,
+			self.search_engine,
+			self.replace_google_search.into(),
+		)
+	}
 	/// Refocus the current query without dropping its page or scroll position.
 	pub fn focus_conversation(&mut self, channel: Id, state: &State) {
 		if self.open && (self.composing || self.filter_draft.is_some() || self.viewing.is_some()) {
@@ -1442,6 +1453,31 @@ impl SearchUi {
 			if response.clicked() && jumpable {
 				*target = Some(hit.id);
 			}
+			if crate::vencord_mods::should_show_full_search_context(self.full_search_context.into())
+			{
+				let web_url =
+					(!hit.excerpt.trim().is_empty()).then(|| self.web_search_url(&hit.excerpt));
+				response.context_menu(|ui| {
+					if jumpable && ui.button("Jump to Message").clicked() {
+						*target = Some(hit.id);
+						ui.close();
+					}
+					if ui.button("Copy Message ID").clicked() {
+						ui.ctx().copy_text(hit.id.to_string());
+						ui.close();
+					}
+					if !hit.excerpt.is_empty() && ui.button("Copy Message Text").clicked() {
+						ui.ctx().copy_text(hit.excerpt.clone());
+						ui.close();
+					}
+					if let Some(url) = web_url.as_ref()
+						&& ui.button("Search Web").clicked()
+					{
+						self.opening = Some(url.clone());
+						ui.close();
+					}
+				});
+			}
 		}
 		let frame = egui::Frame::new()
 			.fill(if hot { colors.raised } else { colors.base })
@@ -2468,5 +2504,32 @@ mod tests {
 		assert!(text.contains("@Mentioned"), "rendered text: {text}");
 		assert!(!text.contains("@42"), "rendered text: {text}");
 		assert_eq!(view.channel_reference_load, Some(Id(99)));
+	}
+
+	#[test]
+	fn replace_google_search_and_full_search_context_enabled_vs_disabled() {
+		let mut view = SearchUi::default();
+		view.search_engine = crate::vencord_mods::SearchEngine::DuckDuckGo;
+
+		// replace_google_search
+		view.replace_google_search = false;
+		assert!(
+			view.web_search_url("rust")
+				.starts_with("https://www.google.com/search?q=")
+		);
+		view.replace_google_search = true;
+		assert!(
+			view.web_search_url("rust")
+				.starts_with("https://duckduckgo.com/?q=")
+		);
+
+		// full_search_context
+		assert!(!crate::vencord_mods::should_show_full_search_context(
+			view.full_search_context.into()
+		));
+		view.full_search_context = true;
+		assert!(crate::vencord_mods::should_show_full_search_context(
+			view.full_search_context.into()
+		));
 	}
 }

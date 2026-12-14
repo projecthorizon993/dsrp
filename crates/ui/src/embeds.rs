@@ -623,7 +623,44 @@ pub fn show(
 										});
 									}
 									if let Some(title) = &embed.title {
-										link(ui, title, embed.url.as_deref(), opening, true);
+										let display_title = if download.dearrow
+											&& embed.url.as_deref().is_some_and(|u| {
+												u.contains("youtube.com") || u.contains("youtu.be")
+											}) {
+											crate::vencord_mods::dearrow_title(
+												title,
+												crate::vencord_mods::ModState::Enabled,
+											)
+										} else {
+											title.clone()
+										};
+										let effective_url = embed.url.as_deref().map(|u| {
+											if download.youtube_adblock {
+												crate::vencord_mods::clean_youtube_embed_url(
+													u,
+													crate::vencord_mods::ModState::Enabled,
+												)
+											} else if download.fix_youtube_embeds {
+												crate::vencord_mods::youtube_nocookie_embed_url(
+													u,
+													crate::vencord_mods::ModState::Enabled,
+												)
+												.unwrap_or_else(|| u.to_owned())
+											} else if download.fix_spotify_embeds
+												&& u.contains("open.spotify.com")
+											{
+												u.split('?').next().unwrap_or(u).to_owned()
+											} else {
+												u.to_owned()
+											}
+										});
+										link(
+											ui,
+											&display_title,
+											effective_url.as_deref(),
+											opening,
+											true,
+										);
 									}
 									if let Some(description) = &embed.description {
 										text(

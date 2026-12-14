@@ -13,6 +13,8 @@ pub(super) struct Settings {
 	pub(super) notifications: crate::notification_settings::Navigation,
 	pub(super) messaging_permissions: crate::messaging_permissions::Navigation,
 	pub(super) games: crate::registered_games::Page,
+	pub(super) sessions: crate::vencord_mods::SessionTracker,
+	pub(super) startup_phases: Vec<(&'static str, u64)>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -513,6 +515,12 @@ impl MessagingUi {
 			self.settings.open = false;
 		}
 		if self.keybind_capture.is_none()
+			&& !self.ignore_f1_help()
+			&& ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F1))
+		{
+			self.settings.page = Page::General;
+		}
+		if self.keybind_capture.is_none()
 			&& ctx.input_mut(|input| {
 				crate::keybinds::pressed_exact(
 					input,
@@ -686,6 +694,16 @@ impl MessagingUi {
 			.as_ref()
 			.map_or("Your account", |u| u.name.as_str())
 			.to_owned();
+		let session_label = state.user.as_ref().and_then(|user| {
+			let _ = self
+				.settings
+				.sessions
+				.register_session(user.id.0, self.better_sessions.into());
+			self.settings
+				.sessions
+				.label(user.id.0, self.better_sessions.into())
+				.map(str::to_owned)
+		});
 		egui::Frame::new()
 			.fill(colors.raised)
 			.stroke(egui::Stroke::new(1.0, colors.border))
@@ -736,6 +754,9 @@ impl MessagingUi {
 									.size(13.0)
 									.color(colors.muted),
 								);
+								if let Some(label) = session_label.as_deref() {
+									ui.label(RichText::new(label).size(12.0).color(colors.accent));
+								}
 							});
 						});
 						ui.add_space(16.0);
@@ -1027,6 +1048,18 @@ impl MessagingUi {
 						});
 					},
 				);
+				if let Some((surface, accent)) = self.effective_client_theme({
+					let base = self.primary_color.unwrap_or(design::DEFAULT_PRIMARY_COLOR);
+					[base.r(), base.g(), base.b()]
+				}) {
+					design::hint(
+						ui,
+						&format!(
+							"ClientTheme active: surface #{:02x}{:02x}{:02x}, accent #{:02x}{:02x}{:02x}",
+							surface[0], surface[1], surface[2], accent[0], accent[1], accent[2]
+						),
+					);
+				}
 			},
 		);
 		design::group(
@@ -2101,5 +2134,88 @@ mod keybind_tests {
 				);
 			}
 		}
+	}
+
+	#[test]
+	fn settings_vencord_mods_respect_enabled_and_disabled_states() {
+		let mut disabled = MessagingUi::default();
+		assert!(!disabled.ignore_f1_help());
+		assert_eq!(disabled.effective_client_theme([120, 60, 180]), None);
+		assert!(!disabled.register_session(99));
+		disabled.set_session_label(99, "Desktop");
+		assert_eq!(disabled.session_label(99), None);
+		disabled.record_startup_phase("init", 42);
+		assert_eq!(disabled.startup_timings_summary(), None);
+
+		let mut enabled = MessagingUi {
+			no_f_one: true,
+			client_theme: true,
+			better_sessions: true,
+			startup_timings: true,
+			..Default::default()
+		};
+		assert!(enabled.ignore_f1_help());
+		assert_eq!(
+			enabled.effective_client_theme([120, 60, 180]),
+			Some(([20, 10, 30], [120, 60, 180]))
+		);
+		assert!(enabled.register_session(99));
+		enabled.set_session_label(99, "Desktop");
+		assert_eq!(enabled.session_label(99), Some("Desktop"));
+		enabled.record_startup_phase("init", 42);
+		assert_eq!(
+			enabled.startup_timings_summary().as_deref(),
+			Some("Startup total: 42 ms (1 phases)")
+		);
+	}
+}
+
+impl MessagingUi {
+	/// Whether the F1 help shortcut should be ignored under `no_f_one`.
+	#[must_use]
+	pub fn ignore_f1_help(&self) -> bool {
+		crate::vencord_mods::should_ignore_f1_help(self.no_f_one.into())
+	}
+
+	/// Computes `(surface_rgb, accent_rgb)` from `base_rgb` when `client_theme` is enabled.
+	#[must_use]
+	pub fn effective_client_theme(&self, base_rgb: [u8; 3]) -> Option<([u8; 3], [u8; 3])> {
+		crate::vencord_mods::client_theme_palette(base_rgb, self.client_theme.into())
+	}
+
+	/// Registers `session_id` under `better_sessions` and returns whether it is newly seen.
+	pub fn register_session(&mut self, session_id: u64) -> bool {
+		self.settings
+			.sessions
+			.register_session(session_id, self.better_sessions.into())
+	}
+
+	/// Assigns a custom session label for `session_id` when `better_sessions` is enabled.
+	pub fn set_session_label(&mut self, session_id: u64, label: &str) {
+		self.settings
+			.sessions
+			.set_label(session_id, label, self.better_sessions.into());
+	}
+
+	/// Returns the custom session label for `session_id` when `better_sessions` is enabled.
+	#[must_use]
+	pub fn session_label(&self, session_id: u64) -> Option<&str> {
+		self.settings
+			.sessions
+			.label(session_id, self.better_sessions.into())
+	}
+
+	/// Records a named startup phase duration in milliseconds.
+	pub fn record_startup_phase(&mut self, name: &'static str, ms: u64) {
+		self.settings.startup_phases.push((name, ms));
+	}
+
+	/// Summarizes recorded startup phases when `startup_timings` is enabled.
+	#[must_use]
+	pub fn startup_timings_summary(&self) -> Option<String> {
+		crate::vencord_mods::summarize_startup_timings(
+			&self.settings.startup_phases,
+			self.startup_timings.into(),
+		)
 	}
 }

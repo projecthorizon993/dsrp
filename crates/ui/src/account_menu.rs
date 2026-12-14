@@ -137,6 +137,20 @@ impl MessagingUi {
 		self.own_presence.custom_status = presence.custom_status;
 	}
 
+	pub(crate) fn account_panel_server_profile_guild(&self, state: &State) -> Option<model::Id> {
+		let current_guild = self.guild.or_else(|| {
+			state
+				.selected
+				.and_then(|id| state.channels.iter().find(|c| c.id == id))
+				.and_then(|c| c.guild)
+		});
+		crate::vencord_mods::account_panel_profile_guild(
+			current_guild.map(|id| id.0),
+			self.account_panel_server_profile.into(),
+		)
+		.map(model::Id)
+	}
+
 	pub(super) fn account_menu(
 		&mut self,
 		anchor: &egui::Response,
@@ -148,6 +162,12 @@ impl MessagingUi {
 				generation: state.generation,
 				..Default::default()
 			};
+		}
+		if anchor.secondary_clicked()
+			&& self.account_panel_server_profile_guild(state).is_some()
+			&& let Some(own) = state.user.clone()
+		{
+			self.profile.command_open(own);
 		}
 		if anchor.clicked() {
 			self.account_menu.open = !self.account_menu.open;
@@ -1292,5 +1312,21 @@ mod tests {
 				assert!(view.take_avatar_requests().is_empty());
 			}
 		}
+	}
+
+	#[test]
+	fn account_panel_server_profile_enabled_vs_disabled() {
+		let state = crate::test_support::demo_state();
+		let mut view = MessagingUi::default();
+		view.guild = Some(state.guilds[0].id);
+
+		view.account_panel_server_profile = false;
+		assert_eq!(view.account_panel_server_profile_guild(&state), None);
+
+		view.account_panel_server_profile = true;
+		assert_eq!(
+			view.account_panel_server_profile_guild(&state),
+			Some(state.guilds[0].id)
+		);
 	}
 }

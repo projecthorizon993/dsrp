@@ -21,6 +21,8 @@ pub(super) struct RailCache {
 	guild_badges: Box<[(Id, (bool, u32))]>,
 	direct: Box<[Id]>,
 	voice_guilds: Box<[Id]>,
+	pub(super) dm_pings: crate::vencord_mods::OnePingPerDmTracker,
+	known_guilds: Option<std::collections::BTreeSet<u64>>,
 }
 impl RailCache {
 	fn sync(&mut self, state: &State) -> bool {
@@ -227,6 +229,59 @@ impl MessagingUi {
 	pub fn viewing_latest(&self, channel: Id) -> bool {
 		self.timeline.viewing_latest(channel)
 	}
+
+	/// Returns `true` if a DM alert should fire for `channel_id` under `one_ping_per_dm`.
+	#[must_use]
+	pub fn should_alert_dm(&mut self, channel_id: u64) -> bool {
+		self.rail_cache
+			.dm_pings
+			.should_alert(channel_id, self.one_ping_per_dm.into())
+	}
+
+	/// Resets the per-DM ping gate when `channel_id` is read.
+	pub fn mark_dm_read(&mut self, channel_id: u64) {
+		self.rail_cache.dm_pings.mark_read(channel_id);
+	}
+
+	/// Detects removed friend/group/guild IDs when `relationship_notifier` is enabled.
+	#[must_use]
+	pub fn detect_removed_relationships(
+		&self,
+		previous: &std::collections::BTreeSet<u64>,
+		current: &std::collections::BTreeSet<u64>,
+	) -> Vec<u64> {
+		crate::vencord_mods::detect_removed_ids(
+			previous,
+			current,
+			self.relationship_notifier.into(),
+		)
+	}
+
+	/// Updates the tracked guild snapshot and returns any removed guild IDs when enabled.
+	pub fn sync_relationship_notifier(&mut self, state: &State) -> Vec<u64> {
+		let current: std::collections::BTreeSet<u64> =
+			state.guilds.iter().map(|guild| guild.id.0).collect();
+		let removed = self
+			.rail_cache
+			.known_guilds
+			.as_ref()
+			.map(|previous| {
+				crate::vencord_mods::detect_removed_ids(
+					previous,
+					&current,
+					self.relationship_notifier.into(),
+				)
+			})
+			.unwrap_or_default();
+		self.rail_cache.known_guilds = Some(current);
+		removed
+	}
+
+	/// Returns the effective onboarding prompt delay in milliseconds under `no_onboarding_delay`.
+	#[must_use]
+	pub fn onboarding_delay_ms(&self, default_ms: u64) -> u64 {
+		crate::vencord_mods::onboarding_prompt_delay_ms(default_ms, self.no_onboarding_delay.into())
+	}
 	pub(super) fn notification_rail(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -236,6 +291,7 @@ impl MessagingUi {
 		let colors = design::palette(ui);
 		let mut selected = None;
 		self.rail_cache.sync(state);
+		let _ = self.sync_relationship_notifier(state);
 		egui::Panel::left("guilds")
 			.resizable(false)
 			.exact_size(RAIL_WIDTH)
@@ -822,6 +878,34 @@ mod tests {
 			apply(&mut state, Event::Resumed);
 			assert!(cache.sync(&state));
 			assert_eq!(cache.direct.len(), 15);
+		}
+
+		#[test]
+		fn notification_vencord_mods_respect_enabled_and_disabled_states() {
+			let mut disabled = MessagingUi::default();
+			assert!(disabled.should_alert_dm(42));
+			assert!(disabled.should_alert_dm(42));
+			assert_eq!(disabled.onboarding_delay_ms(1_500), 1_500);
+			let prev: std::collections::BTreeSet<u64> = [1, 2, 3].into_iter().collect();
+			let curr: std::collections::BTreeSet<u64> = [1, 3].into_iter().collect();
+			assert!(
+				disabled
+					.detect_removed_relationships(&prev, &curr)
+					.is_empty()
+			);
+
+			let mut enabled = MessagingUi {
+				one_ping_per_dm: true,
+				relationship_notifier: true,
+				no_onboarding_delay: true,
+				..Default::default()
+			};
+			assert!(enabled.should_alert_dm(42));
+			assert!(!enabled.should_alert_dm(42));
+			enabled.mark_dm_read(42);
+			assert!(enabled.should_alert_dm(42));
+			assert_eq!(enabled.onboarding_delay_ms(1_500), 0);
+			assert_eq!(enabled.detect_removed_relationships(&prev, &curr), vec![2]);
 		}
 	}
 }

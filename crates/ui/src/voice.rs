@@ -136,6 +136,58 @@ impl MessagingUi {
 		true
 	}
 
+	/// Whether the 3-minute DM call idle kick should be prevented.
+	#[must_use]
+	pub fn prevent_call_idle_kick(&self) -> bool {
+		crate::vencord_mods::should_prevent_call_idle_kick(self.disable_call_idle.into())
+	}
+
+	/// Whether the user is considered idle after `idle_ms` given `custom_idle`.
+	#[must_use]
+	pub fn is_idle_after(&self, idle_ms: u64, custom_threshold_ms: Option<u64>) -> bool {
+		crate::vencord_mods::is_user_idle(idle_ms, custom_threshold_ms, self.custom_idle.into())
+	}
+
+	/// Whether streamer mode should automatically activate while streaming.
+	#[must_use]
+	pub fn auto_streamer_mode(&self, is_streaming: bool) -> bool {
+		crate::vencord_mods::should_enable_streamer_mode(
+			is_streaming,
+			self.streamer_mode_on_stream.into(),
+		)
+	}
+
+	/// Whether the Picture-in-Picture button should be shown for a video/stream tile.
+	#[must_use]
+	pub fn show_pip_button(&self, is_video: bool) -> bool {
+		crate::vencord_mods::should_show_pip_button(is_video, self.picture_in_picture.into())
+	}
+
+	/// Formats a voice-channel join/leave announcement when `vc_narrator` is enabled.
+	#[must_use]
+	pub fn vc_narration(
+		&self,
+		user_name: &str,
+		channel_name: &str,
+		joined: bool,
+	) -> Option<String> {
+		crate::vencord_mods::format_vc_narration(
+			user_name,
+			channel_name,
+			joined,
+			self.vc_narrator.into(),
+		)
+	}
+
+	/// Whether the secret ringtone should be used outside special events.
+	#[must_use]
+	pub fn use_secret_ringtone(&self, is_special_event: bool) -> bool {
+		crate::vencord_mods::should_use_secret_ringtone(
+			is_special_event,
+			self.secret_ring_tone.into(),
+		)
+	}
+
 	/// Effective screen-share audio level, independent of participant voice levels.
 	pub fn voice_stream_volume(&self) -> u16 {
 		if self.voice_stream_muted {
@@ -1310,6 +1362,31 @@ impl MessagingUi {
 			stop.left_top() - egui::vec2(8.0 + height, 0.0),
 			egui::Vec2::splat(height),
 		);
+		if self.show_pip_button(true) {
+			let pip = egui::Rect::from_min_size(
+				audio.left_top() - egui::vec2(8.0 + height, 0.0),
+				egui::Vec2::splat(height),
+			);
+			let pip_response = ui.allocate_rect(pip, egui::Sense::click());
+			ui.painter().rect_filled(
+				pip,
+				8,
+				egui::Color32::from_black_alpha(if pip_response.hovered() { 220 } else { 170 }),
+			);
+			ui.painter().text(
+				pip.center(),
+				egui::Align2::CENTER_CENTER,
+				"PiP",
+				egui::FontId::new(11.5, design::medium_family(ui.ctx())),
+				egui::Color32::WHITE,
+			);
+			pip_response.widget_info(|| {
+				egui::WidgetInfo::labeled(egui::Role::Button, true, "Picture in Picture")
+			});
+			if pip_response.on_hover_text("Picture in Picture").clicked() {
+				self.exit_voice_fullscreen();
+			}
+		}
 		let danger = design::palette(ui).danger;
 		let response = ui.allocate_rect(audio, egui::Sense::click());
 		ui.painter().rect_filled(
@@ -6066,5 +6143,40 @@ mod tests {
 		);
 		messaging.voice_available = true;
 		assert!(messaging.call_unavailable(&state, Id(1)).is_none());
+	}
+
+	#[test]
+	fn voice_vencord_mods_respect_enabled_and_disabled_states() {
+		let disabled = MessagingUi::default();
+		assert!(!disabled.prevent_call_idle_kick());
+		assert!(!disabled.is_idle_after(10_000, Some(5_000)));
+		assert!(disabled.is_idle_after(600_000, Some(5_000)));
+		assert!(!disabled.auto_streamer_mode(true));
+		assert!(!disabled.show_pip_button(true));
+		assert_eq!(disabled.vc_narration("Alice", "General", true), None);
+		assert!(!disabled.use_secret_ringtone(false));
+
+		let enabled = MessagingUi {
+			disable_call_idle: true,
+			custom_idle: true,
+			streamer_mode_on_stream: true,
+			picture_in_picture: true,
+			vc_narrator: true,
+			secret_ring_tone: true,
+			..Default::default()
+		};
+		assert!(enabled.prevent_call_idle_kick());
+		assert!(enabled.is_idle_after(10_000, Some(5_000)));
+		assert!(!enabled.is_idle_after(10_000, None));
+		assert!(enabled.auto_streamer_mode(true));
+		assert!(!enabled.auto_streamer_mode(false));
+		assert!(enabled.show_pip_button(true));
+		assert!(!enabled.show_pip_button(false));
+		assert_eq!(
+			enabled.vc_narration("Alice", "General", true).as_deref(),
+			Some("Alice joined General")
+		);
+		assert!(enabled.use_secret_ringtone(false));
+		assert!(!enabled.use_secret_ringtone(true));
 	}
 }

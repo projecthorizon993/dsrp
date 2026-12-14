@@ -87,12 +87,24 @@ impl FolderUi {
 		true
 	}
 	fn toggle(&mut self, id: u64) {
-		if self.expanded.remove(&id) {
-			self.closing.insert(id);
-		} else {
-			self.expanded.insert(id);
+		self.toggle_with_single_open(id, false);
+	}
+	fn toggle_with_single_open(&mut self, id: u64, better_folders: bool) {
+		let was_open = self.expanded.contains(&id);
+		let mut expanded_vec: Vec<u64> = self.expanded.iter().copied().collect();
+		crate::vencord_mods::toggle_folder_with_single_open(
+			&mut expanded_vec,
+			id,
+			better_folders.into(),
+		);
+		let next: BTreeSet<u64> = expanded_vec.into_iter().collect();
+		for removed in self.expanded.difference(&next) {
+			self.closing.insert(*removed);
+		}
+		if !was_open && next.contains(&id) {
 			self.closing.remove(&id);
 		}
+		self.expanded = next;
 		self.key = None;
 	}
 }
@@ -403,6 +415,32 @@ impl MessagingUi {
 		}
 		self.folder_ui.sync_rows(state);
 		let colors = design::palette(ui);
+		let online_friends = if self.server_list_indicators {
+			state
+				.friends()
+				.filter(|u| {
+					matches!(
+						crate::profiles::presence(state, u.id, None).0,
+						Some("online" | "idle" | "dnd")
+					)
+				})
+				.count()
+		} else {
+			0
+		};
+		if let Some(indicators) = crate::vencord_mods::format_server_list_indicators(
+			online_friends,
+			state.guilds.len(),
+			self.server_list_indicators.into(),
+		) {
+			ui.vertical_centered(|ui| {
+				ui.label(
+					egui::RichText::new(indicators)
+						.size(10.0)
+						.color(colors.muted),
+				);
+			});
+		}
 		let enabled = state.guild_folders.is_some()
 			&& !state.folders_pending
 			&& (state.gateway_connected || state.demo);
@@ -620,7 +658,8 @@ impl MessagingUi {
 								)
 							});
 							if response.clicked() {
-								self.folder_ui.toggle(id);
+								self.folder_ui
+									.toggle_with_single_open(id, self.better_folders);
 								self.expanded_folders =
 									self.folder_ui.expanded.iter().copied().take(256).collect();
 							}
@@ -1373,5 +1412,28 @@ mod tests {
 		assert_eq!(settings.folders[0].id, folder);
 		assert_eq!(settings.folders[0].guild_ids, vec![Id(1), Id(2)]);
 		assert!(settings.valid());
+	}
+
+	#[test]
+	fn better_folders_and_server_list_indicators_enabled_vs_disabled() {
+		let mut folders = FolderUi::default();
+		folders.toggle_with_single_open(1, false);
+		folders.toggle_with_single_open(2, false);
+		assert!(folders.expanded.contains(&1));
+		assert!(folders.expanded.contains(&2));
+
+		folders.toggle_with_single_open(3, true);
+		assert!(!folders.expanded.contains(&1));
+		assert!(!folders.expanded.contains(&2));
+		assert!(folders.expanded.contains(&3));
+
+		assert_eq!(
+			crate::vencord_mods::format_server_list_indicators(4, 12, false.into()),
+			None
+		);
+		assert_eq!(
+			crate::vencord_mods::format_server_list_indicators(4, 12, true.into()).as_deref(),
+			Some("4 Online • 12 Servers")
+		);
 	}
 }

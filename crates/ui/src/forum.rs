@@ -37,6 +37,9 @@ struct Draft {
 
 #[derive(Default)]
 pub struct ForumUi {
+	pub override_forum_defaults: bool,
+	pub override_layout: Layout,
+	pub override_sort: Sort,
 	forum: Option<Id>,
 	query: String,
 	sort: Sort,
@@ -70,6 +73,37 @@ enum Open {
 }
 
 impl ForumUi {
+	pub(crate) fn resolve_forum_defaults(
+		&self,
+		server_layout: Layout,
+		server_sort: Sort,
+	) -> (Layout, Sort) {
+		let to_mod_layout = |l| match l {
+			Layout::List => crate::vencord_mods::ForumLayout::List,
+			Layout::Gallery => crate::vencord_mods::ForumLayout::Gallery,
+		};
+		let to_mod_sort = |s| match s {
+			Sort::Activity => crate::vencord_mods::ForumSortOrder::LatestActivity,
+			Sort::Created => crate::vencord_mods::ForumSortOrder::CreationDate,
+		};
+		let (layout, sort) = crate::vencord_mods::effective_forum_defaults(
+			to_mod_layout(server_layout),
+			to_mod_sort(server_sort),
+			to_mod_layout(self.override_layout),
+			to_mod_sort(self.override_sort),
+			self.override_forum_defaults.into(),
+		);
+		(
+			match layout {
+				crate::vencord_mods::ForumLayout::List => Layout::List,
+				crate::vencord_mods::ForumLayout::Gallery => Layout::Gallery,
+			},
+			match sort {
+				crate::vencord_mods::ForumSortOrder::LatestActivity => Sort::Activity,
+				crate::vencord_mods::ForumSortOrder::CreationDate => Sort::Created,
+			},
+		)
+	}
 	pub fn show(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -92,8 +126,9 @@ impl ForumUi {
 			self.tags.clear();
 			// Each forum opens the way its moderators set it up; members may change it.
 			let defaults = state.forum_defaults(forum).cloned().unwrap_or_default();
-			self.sort = defaults.sort;
-			self.layout = defaults.layout;
+			let (layout, sort) = self.resolve_forum_defaults(defaults.layout, defaults.sort);
+			self.sort = sort;
+			self.layout = layout;
 			self.match_all = defaults.match_all;
 			self.discard_draft(staged);
 		}
@@ -2169,5 +2204,24 @@ mod tests {
 				"Fetched posts join the list"
 			);
 		}
+	}
+
+	#[test]
+	fn override_forum_defaults_enabled_vs_disabled() {
+		let mut forum = ForumUi {
+			override_layout: Layout::Gallery,
+			override_sort: Sort::Created,
+			..Default::default()
+		};
+		forum.override_forum_defaults = false;
+		assert_eq!(
+			forum.resolve_forum_defaults(Layout::List, Sort::Activity),
+			(Layout::List, Sort::Activity)
+		);
+		forum.override_forum_defaults = true;
+		assert_eq!(
+			forum.resolve_forum_defaults(Layout::List, Sort::Activity),
+			(Layout::Gallery, Sort::Created)
+		);
 	}
 }

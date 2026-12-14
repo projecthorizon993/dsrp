@@ -279,7 +279,14 @@ fn file_card(
 				icons::inline(ui, kind.icon(), 32.0, kind.tint(&colors));
 				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 					ui.spacing_mut().item_spacing.x = 6.0;
-					let download = download_button(ui, attachment, download, demo);
+					let download_resp = download_button(ui, attachment, download, demo);
+					if download.copy_file_contents
+						&& matches!(kind, FileKind::Text | FileKind::Code)
+						&& let Some(url) = attachment.media.url.as_deref()
+						&& ui.small_button("Copy").clicked()
+					{
+						ui.ctx().copy_text(url.to_owned());
+					}
 					ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
 						ui.vertical(|ui| {
 							ui.spacing_mut().item_spacing.y = 0.0;
@@ -301,7 +308,7 @@ fn file_card(
 							);
 						});
 					});
-					surface.keep(&download);
+					surface.keep(&download_resp);
 				});
 			});
 		});
@@ -352,9 +359,25 @@ pub(crate) fn show_subset(
 	surface: &mut crate::select::Surface,
 	card_surface: design::MessageCardSurface,
 ) {
+	if download.hide_attachments
+		&& !attachments.is_empty()
+		&& !download.revealed_attachments.contains(&message.id)
+	{
+		if ui
+			.small_button(format!("Show {} attachment(s)", attachments.len()))
+			.clicked()
+		{
+			download.revealed_attachments.insert(message.id);
+		}
+		return;
+	}
 	for group in attachments.chunk_by(|a, b| a.is_image() == b.is_image()) {
 		if group[0].is_image() {
-			let (columns, size) = image_layout(group.len(), ui.available_width());
+			let (columns, size) = if download.no_mosaic {
+				(1, image_layout(1, ui.available_width()).1)
+			} else {
+				image_layout(group.len(), ui.available_width())
+			};
 			ui.scope(|ui| {
 				ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
 				for row in group.chunks(columns) {
@@ -406,6 +429,25 @@ pub(crate) fn show_subset(
 									star
 								});
 								surface.keep(&response);
+								let blurred = download.blur_nsfw
+									&& (download.nsfw_channel
+										|| attachment.filename.starts_with("SPOILER_"))
+									&& !download.revealed_attachments.contains(&attachment.id);
+								if blurred {
+									let colors = design::palette(ui);
+									ui.painter().rect_filled(
+										image.rect,
+										6.0,
+										colors.raised.gamma_multiply(0.92),
+									);
+									ui.painter().text(
+										image.rect.center(),
+										egui::Align2::CENTER_CENTER,
+										"NSFW — click to reveal",
+										egui::FontId::proportional(12.5),
+										colors.text_strong,
+									);
+								}
 								if !star
 									.as_ref()
 									.is_some_and(|star| star.hovered() || star.clicked())
@@ -418,7 +460,11 @@ pub(crate) fn show_subset(
 										)
 										.clicked()
 								{
-									*viewing = Some((message.id, attachment.id));
+									if blurred {
+										download.revealed_attachments.insert(attachment.id);
+									} else {
+										*viewing = Some((message.id, attachment.id));
+									}
 								}
 							});
 						}
@@ -436,6 +482,15 @@ pub(crate) fn show_subset(
 						let response = audio.show(ui, message, attachment);
 						surface.keep(&response);
 						if attachment.is_voice_message() {
+							if download.voice_download {
+								let _name = crate::vencord_mods::voice_message_download_name(
+									message.id.0,
+									crate::vencord_mods::ModState::Enabled,
+								);
+								if ui.small_button("Save voice").clicked() {
+									download.request = Some(attachment.clone());
+								}
+							}
 							response.context_menu(|ui| {
 								download_button(ui, attachment, download, demo);
 								open_original(ui, attachment, opening);
@@ -527,6 +582,19 @@ fn open_original(
 pub struct DownloadUi {
 	pub(crate) gif_favorites: Vec<String>,
 	pub(crate) gif_favorite_request: Option<model::Gif>,
+	pub(crate) hide_attachments: bool,
+	pub(crate) no_mosaic: bool,
+	pub(crate) blur_nsfw: bool,
+	pub(crate) nsfw_channel: bool,
+	pub(crate) image_link: bool,
+	pub(crate) reverse_image_search: bool,
+	pub(crate) copy_file_contents: bool,
+	pub(crate) voice_download: bool,
+	pub(crate) dearrow: bool,
+	pub(crate) fix_youtube_embeds: bool,
+	pub(crate) youtube_adblock: bool,
+	pub(crate) fix_spotify_embeds: bool,
+	pub(crate) revealed_attachments: std::collections::BTreeSet<Id>,
 	pub request: Option<Attachment>,
 	pub copy_request: Option<Attachment>,
 	pub embed_request: Option<(model::EmbedMedia, bool)>,
@@ -645,7 +713,7 @@ fn media_menu(
 			}
 		}
 		if let Some(url) = url.and_then(external_url) {
-			if video
+			if (video || download.image_link)
 				&& ui
 					.button(crate::i18n::translate(
 						"attachments-media-menu-open-original",
@@ -654,6 +722,17 @@ fn media_menu(
 			{
 				*opening = Some(url.clone());
 				ui.close();
+			}
+			if !video && download.reverse_image_search {
+				for (label, search_url) in crate::vencord_mods::reverse_image_search_urls(
+					&url,
+					crate::vencord_mods::ModState::Enabled,
+				) {
+					if ui.button(format!("Search on {label}")).clicked() {
+						*opening = Some(search_url);
+						ui.close();
+					}
+				}
 			}
 			if ui
 				.button(crate::i18n::translate("attachments-media-menu-copy-link"))

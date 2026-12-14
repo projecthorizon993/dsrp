@@ -22,6 +22,9 @@ impl Dialog {
 pub(super) struct ServerMenu {
 	pub settings_requested: Option<Id>,
 	pub mark_read_requested: Option<Id>,
+	pub(crate) server_info: bool,
+	pub(crate) show_hidden_things: bool,
+	pub(crate) view_icons: bool,
 	dialog: Option<Dialog>,
 	generation: u64,
 	invite: InviteDialog,
@@ -70,25 +73,49 @@ impl ServerMenu {
 		false
 	}
 	pub fn settings_item(&mut self, ui: &mut egui::Ui, state: &State, guild: Id) -> bool {
-		if (state.can_manage_guild(guild)
+		let can_open = state.can_manage_guild(guild)
 			|| state.can_open_role_settings(guild)
 			|| state.can_open_emoji_settings(guild)
 			|| state.can_open_integration_settings(guild)
 			|| state.can_open_audit_log_settings(guild)
-			|| state.can_open_member_settings(guild))
-			&& menu_row(
-				ui,
-				icons::Icon::Gear,
-				&crate::i18n::translate("server-menu-settings-item-server-settings"),
-				design::palette(ui).text,
-			)
-			.clicked()
+			|| state.can_open_member_settings(guild);
+		let show_hidden =
+			crate::vencord_mods::should_show_hidden_things(self.show_hidden_things.into());
+		if (can_open || show_hidden)
+			&& ui
+				.add_enabled_ui(can_open, |ui| {
+					menu_row(
+						ui,
+						icons::Icon::Gear,
+						&crate::i18n::translate("server-menu-settings-item-server-settings"),
+						design::palette(ui).text,
+					)
+				})
+				.inner
+				.clicked()
 		{
 			self.settings_requested = Some(guild);
 			ui.close();
 			return true;
 		}
 		false
+	}
+	pub(crate) fn server_info_summary(&self, state: &State, guild: Id) -> Option<String> {
+		let g = state.guild(guild)?;
+		let role_count = state
+			.guild_roles(guild)
+			.map_or(0, <[model::permissions::Role]>::len);
+		crate::vencord_mods::format_server_info(
+			guild.0,
+			&g.name,
+			0,
+			role_count,
+			self.server_info.into(),
+		)
+	}
+	pub(crate) fn guild_icon_cdn_url(&self, state: &State, guild: Id) -> Option<String> {
+		let hash = state.guild(guild)?.icon.as_deref()?;
+		crate::vencord_mods::cdn_guild_icon_url(guild.0, hash, self.view_icons.into())
 	}
 	pub fn leave_item(&mut self, ui: &mut egui::Ui, state: &mut State, guild: Id) -> bool {
 		if state.leave_server_reason(guild).is_some() {
@@ -677,5 +704,29 @@ mod tests {
 				assert!(menu.dialog.is_none(), "old account dialogs close");
 			}
 		}
+	}
+
+	#[test]
+	fn server_info_and_show_hidden_things_enabled_vs_disabled() {
+		let state = crate::test_support::demo_state();
+		let guild_id = state.guilds[0].id;
+		let mut menu = ServerMenu::default();
+
+		menu.server_info = false;
+		assert_eq!(menu.server_info_summary(&state, guild_id), None);
+		menu.server_info = true;
+		let info = menu
+			.server_info_summary(&state, guild_id)
+			.expect("server_info enabled should format summary");
+		assert!(info.contains(&state.guilds[0].name));
+
+		menu.show_hidden_things = false;
+		assert!(!crate::vencord_mods::should_show_hidden_things(
+			menu.show_hidden_things.into()
+		));
+		menu.show_hidden_things = true;
+		assert!(crate::vencord_mods::should_show_hidden_things(
+			menu.show_hidden_things.into()
+		));
 	}
 }

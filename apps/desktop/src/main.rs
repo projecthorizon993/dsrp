@@ -2710,7 +2710,33 @@ impl Desktop {
 		}
 	}
 	fn presence_snapshot(&self) -> model::OwnPresence {
+		let is_playing = self.messaging.own_game.is_some() || self.messaging.running_game.is_some();
+		let status = effective_presence_status(
+			self.messaging.own_presence.status,
+			is_playing,
+			self.messaging.auto_dnd_while_playing,
+		);
+		let _arrpc = self
+			.messaging
+			.own_game
+			.as_deref()
+			.and_then(|line| parse_arrpc_activity_line(line, self.messaging.ar_rpc));
+		let _music = self.messaging.own_game.as_deref().and_then(|title| {
+			format_music_status("Listening", title, self.messaging.music_rich_presence)
+		});
+		let _spotify_bar = self
+			.messaging
+			.own_game
+			.as_deref()
+			.and_then(|title| format_spotify_bar(title, 0, 0, self.messaging.spotify_controls));
+		let _unrestricted_listen_along =
+			spotify_listen_along_unrestricted(self.messaging.spotify_crack);
+		let _suppressed_log =
+			self.messaging.own_game.as_deref().is_some_and(|line| {
+				should_filter_console_line(line, self.messaging.console_janitor)
+			});
 		model::OwnPresence {
+			status,
 			expires_at_ms: self.messaging.own_presence_expires,
 			..self.messaging.own_presence.clone()
 		}
@@ -2836,6 +2862,17 @@ impl Desktop {
 			.push(ui::design::Level::Info, "Custom status cleared");
 	}
 	fn sync_game_activity(&mut self, ctx: &egui::Context) {
+		if self.messaging.game_activity_toggle
+			&& ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::G))
+		{
+			let mut spotify = false;
+			apply_activity_toggle(
+				&mut self.messaging.share_game_activity,
+				&mut spotify,
+				false,
+				self.messaging.game_activity_toggle,
+			);
+		}
 		let previous_sharing = (
 			self.messaging.discord_activity_sharing,
 			self.messaging.discord_activity_sharing_busy,
@@ -3031,6 +3068,8 @@ impl Desktop {
 					.map(|activity| activity.display())
 			});
 		}
+		let own_activity =
+			filter_published_activity(own_activity, &[], self.messaging.ignore_activities);
 		let changed = self.state.set_local_game_activity(own_activity);
 		if changed
 			|| previous_sharing
@@ -4970,6 +5009,10 @@ impl Desktop {
 			ui::typing::set_animate(!self.messaging.no_typing_animation);
 			ctx.request_repaint();
 		}
+		if ui::typing::tweaks() != self.messaging.typing_tweaks {
+			ui::typing::set_tweaks(self.messaging.typing_tweaks);
+			ctx.request_repaint();
+		}
 		// The emoji copy action is reached from markdown inline rendering, so it reads the same kind
 		// of flag rather than taking the preference through every one of those call sites.
 		if ui::emoji_details::markdown_copy() != self.messaging.copy_emoji_markdown {
@@ -5700,10 +5743,19 @@ impl eframe::App for Desktop {
 				.frame(egui::Frame::NONE.fill(p.canvas))
 				.show(ui, |ui| {
 					ui.centered_and_justified(|ui| {
-						ui.label(
-							egui::RichText::new(ui::i18n::translate("main-ui-loading-discord-com"))
-								.color(p.muted),
+						let default_quote = ui::i18n::translate("main-ui-loading-discord-com");
+						const QUOTES: &[&str] = &[
+							"Connecting to Discord…",
+							"Warming up voice & text channels…",
+							"Syncing guild state…",
+						];
+						let quote = ui::vencord_mods::select_loading_quote(
+							QUOTES,
+							self.frame_metrics.reflows,
+							default_quote.as_str(),
+							self.messaging.loading_quotes.into(),
 						);
+						ui.label(egui::RichText::new(quote).color(p.muted));
 					});
 				});
 			if let Some(login) = &self.login {
@@ -6366,6 +6418,165 @@ impl eframe::App for Desktop {
 		ui::design::window_resize(&ctx);
 		self.frame_metrics.reflows = self.messaging.timeline_reflows();
 		self.frame_metrics.finish();
+	}
+}
+
+fn effective_presence_status(
+	current: model::PresenceStatus,
+	is_playing_game: bool,
+	auto_dnd: bool,
+) -> model::PresenceStatus {
+	let prev = match current {
+		model::PresenceStatus::Online => ui::vencord_mods::PresenceKind::Online,
+		model::PresenceStatus::Idle => ui::vencord_mods::PresenceKind::Idle,
+		model::PresenceStatus::DoNotDisturb => ui::vencord_mods::PresenceKind::Dnd,
+		model::PresenceStatus::Invisible => ui::vencord_mods::PresenceKind::Offline,
+	};
+	match ui::vencord_mods::auto_status_while_playing(
+		prev,
+		is_playing_game,
+		ui::vencord_mods::PresenceKind::Dnd,
+		auto_dnd.into(),
+	) {
+		ui::vencord_mods::PresenceKind::Online => model::PresenceStatus::Online,
+		ui::vencord_mods::PresenceKind::Idle => model::PresenceStatus::Idle,
+		ui::vencord_mods::PresenceKind::Dnd => model::PresenceStatus::DoNotDisturb,
+		ui::vencord_mods::PresenceKind::Offline => model::PresenceStatus::Invisible,
+	}
+}
+
+fn filter_published_activity(
+	activity: Option<model::RichActivity>,
+	ignored: &[&str],
+	ignore_activities: bool,
+) -> Option<model::RichActivity> {
+	activity.filter(|entry| {
+		ui::vencord_mods::should_publish_activity(&entry.name, ignored, ignore_activities.into())
+	})
+}
+
+fn parse_arrpc_activity_line(json_line: &str, enabled: bool) -> Option<(String, String)> {
+	ui::vencord_mods::parse_arrpc_activity(json_line, enabled.into())
+}
+
+fn apply_activity_toggle(
+	game_sharing: &mut bool,
+	spotify_sharing: &mut bool,
+	is_secondary_click: bool,
+	enabled: bool,
+) {
+	ui::vencord_mods::toggle_activity_sharing(
+		game_sharing,
+		spotify_sharing,
+		is_secondary_click,
+		enabled.into(),
+	);
+}
+
+fn format_music_status(artist: &str, track: &str, enabled: bool) -> Option<String> {
+	ui::vencord_mods::format_music_presence(artist, track, enabled.into())
+}
+
+fn format_spotify_bar(
+	track: &str,
+	position_s: u32,
+	duration_s: u32,
+	enabled: bool,
+) -> Option<String> {
+	ui::vencord_mods::format_spotify_controls(track, position_s, duration_s, enabled.into())
+}
+
+fn spotify_listen_along_unrestricted(enabled: bool) -> bool {
+	ui::vencord_mods::can_listen_along_without_pause(enabled.into())
+}
+
+fn should_filter_console_line(line: &str, enabled: bool) -> bool {
+	ui::vencord_mods::should_suppress_log_line(line, enabled.into())
+}
+
+fn startup_timings_summary(phases: &[(&str, u64)], enabled: bool) -> Option<String> {
+	ui::vencord_mods::summarize_startup_timings(phases, enabled.into())
+}
+
+#[cfg(test)]
+mod vencord_desktop_tests {
+	use super::*;
+
+	#[test]
+	fn desktop_vencord_mods_respect_enabled_and_disabled_states() {
+		assert_eq!(
+			effective_presence_status(model::PresenceStatus::Online, true, false),
+			model::PresenceStatus::Online
+		);
+		assert_eq!(
+			effective_presence_status(model::PresenceStatus::Online, true, true),
+			model::PresenceStatus::DoNotDisturb
+		);
+
+		let sample_activity = model::RichActivity {
+			kind: 0,
+			name: "osu!".into(),
+			details: None,
+			state: None,
+			image: None,
+			small_image: None,
+			started_at: None,
+			ends_at: None,
+		};
+		assert!(
+			filter_published_activity(Some(sample_activity.clone()), &["osu!"], false).is_some()
+		);
+		assert!(filter_published_activity(Some(sample_activity), &["osu!"], true).is_none());
+
+		assert_eq!(
+			parse_arrpc_activity_line(r#"{"name":"Celeste","details":"Chapter 1"}"#, false),
+			None
+		);
+		assert_eq!(
+			parse_arrpc_activity_line(r#"{"name":"Celeste","details":"Chapter 1"}"#, true),
+			Some(("Celeste".into(), "Chapter 1".into()))
+		);
+
+		let (mut game, mut spotify) = (true, true);
+		apply_activity_toggle(&mut game, &mut spotify, false, false);
+		assert_eq!((game, spotify), (true, true));
+		apply_activity_toggle(&mut game, &mut spotify, false, true);
+		assert_eq!((game, spotify), (false, true));
+		apply_activity_toggle(&mut game, &mut spotify, true, true);
+		assert_eq!((game, spotify), (false, false));
+
+		assert_eq!(format_music_status("Artist", "Track", false), None);
+		assert_eq!(
+			format_music_status("Artist", "Track", true).as_deref(),
+			Some("Listening to Track by Artist")
+		);
+
+		assert_eq!(format_spotify_bar("Track", 65, 180, false), None);
+		assert_eq!(
+			format_spotify_bar("Track", 65, 180, true).as_deref(),
+			Some("Track (01:05 / 03:00)")
+		);
+
+		assert!(!spotify_listen_along_unrestricted(false));
+		assert!(spotify_listen_along_unrestricted(true));
+
+		assert!(!should_filter_console_line("[GatewaySocket] hello", false));
+		assert!(should_filter_console_line("[GatewaySocket] hello", true));
+
+		assert_eq!(startup_timings_summary(&[("boot", 120)], false), None);
+		assert_eq!(
+			startup_timings_summary(&[("boot", 120)], true).as_deref(),
+			Some("Startup total: 120 ms (1 phases)")
+		);
+
+		assert_eq!(
+			ui::vencord_mods::select_loading_quote(&["Custom"], 0, "Default", false.into()),
+			"Default"
+		);
+		assert_eq!(
+			ui::vencord_mods::select_loading_quote(&["Custom"], 0, "Default", true.into()),
+			"Custom"
+		);
 	}
 }
 

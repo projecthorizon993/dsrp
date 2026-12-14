@@ -208,6 +208,8 @@ fn drop_move(
 pub(super) struct Cache {
 	key: Option<CacheKey>,
 	rows: Vec<CachedRow>,
+	pinned_dms: crate::vencord_mods::PinnedDms,
+	last_channel_memory: crate::vencord_mods::LastChannelMemory,
 }
 impl Cache {
 	pub(super) fn invalidate(&mut self) {
@@ -495,7 +497,38 @@ fn kind_label(kind: u8) -> &'static str {
 }
 
 impl MessagingUi {
+	pub(crate) fn toggle_pin_dm(&mut self, channel_id: Id) {
+		self.channel_cache
+			.pinned_dms
+			.toggle_pin(channel_id.0, self.pin_dms.into());
+		self.channel_cache.invalidate();
+	}
+	pub(crate) fn pinned_dm_ids(&self) -> Vec<Id> {
+		self.channel_cache
+			.pinned_dms
+			.list(self.pin_dms.into())
+			.iter()
+			.copied()
+			.map(Id)
+			.collect()
+	}
+	pub(crate) fn record_current_channel(&mut self, guild: Option<Id>, channel: Id) {
+		self.channel_cache.last_channel_memory.record(
+			guild.map(|g| g.0),
+			channel.0,
+			self.keep_current_channel.into(),
+		);
+	}
+	pub(crate) fn restore_current_channel(&self) -> Option<(Option<Id>, Id)> {
+		self.channel_cache
+			.last_channel_memory
+			.restore(self.keep_current_channel.into())
+			.map(|(g, c)| (g.map(Id), Id(c)))
+	}
 	pub(super) fn channel_list(&mut self, ui: &mut egui::Ui, state: &mut State) -> Option<Id> {
+		if let Some(selected) = state.selected {
+			self.record_current_channel(self.guild, selected);
+		}
 		let voice_users = crate::profiles::voice_users(state);
 		let language = self.language;
 		let hide_muted = self
@@ -2357,5 +2390,30 @@ mod tests {
 				|row| matches!(row, Row::Category(category, _) if category.name == "lowercase")
 			)
 		);
+	}
+
+	#[test]
+	fn pin_dms_and_keep_current_channel_enabled_vs_disabled() {
+		let mut ui = MessagingUi::default();
+
+		// pin_dms
+		ui.pin_dms = false;
+		ui.toggle_pin_dm(Id(101));
+		assert!(ui.pinned_dm_ids().is_empty());
+		ui.pin_dms = true;
+		ui.toggle_pin_dm(Id(101));
+		assert_eq!(ui.pinned_dm_ids(), vec![Id(101)]);
+		ui.pin_dms = false;
+		assert!(ui.pinned_dm_ids().is_empty());
+
+		// keep_current_channel
+		ui.keep_current_channel = false;
+		ui.record_current_channel(Some(Id(10)), Id(20));
+		assert_eq!(ui.restore_current_channel(), None);
+		ui.keep_current_channel = true;
+		ui.record_current_channel(Some(Id(10)), Id(20));
+		assert_eq!(ui.restore_current_channel(), Some((Some(Id(10)), Id(20))));
+		ui.keep_current_channel = false;
+		assert_eq!(ui.restore_current_channel(), None);
 	}
 }

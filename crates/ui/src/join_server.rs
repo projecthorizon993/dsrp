@@ -103,6 +103,10 @@ pub(super) struct JoinDialog {
 	icon_pending: bool,
 	icon_error: Option<&'static str>,
 	submitted: bool,
+	pub(crate) new_guild_settings: bool,
+	pub(crate) new_guild_muted: bool,
+	pub(crate) new_guild_suppress_everyone: bool,
+	pub(crate) new_guild_suppress_roles: bool,
 }
 
 impl Default for JoinDialog {
@@ -123,7 +127,24 @@ impl Default for JoinDialog {
 			icon_pending: false,
 			icon_error: None,
 			submitted: false,
+			new_guild_settings: false,
+			new_guild_muted: false,
+			new_guild_suppress_everyone: false,
+			new_guild_suppress_roles: false,
 		}
+	}
+}
+
+impl JoinDialog {
+	pub(crate) fn effective_join_defaults(&self) -> crate::vencord_mods::GuildJoinDefaults {
+		crate::vencord_mods::effective_new_guild_defaults(
+			crate::vencord_mods::GuildJoinDefaults {
+				muted: self.new_guild_muted,
+				suppress_everyone: self.new_guild_suppress_everyone,
+				suppress_roles: self.new_guild_suppress_roles,
+			},
+			self.new_guild_settings.into(),
+		)
 	}
 }
 
@@ -1045,5 +1066,33 @@ mod tests {
 			frame(&ctx, &mut dialog, &mut state, &mut commands, size, vec![]);
 			assert!(dialog.generation.is_none());
 		}
+	}
+
+	#[test]
+	fn new_guild_settings_enabled_vs_disabled() {
+		let mut dialog = JoinDialog {
+			new_guild_muted: true,
+			new_guild_suppress_everyone: true,
+			new_guild_suppress_roles: false,
+			..Default::default()
+		};
+		dialog.new_guild_settings = false;
+		assert_eq!(
+			dialog.effective_join_defaults(),
+			crate::vencord_mods::GuildJoinDefaults {
+				muted: false,
+				suppress_everyone: false,
+				suppress_roles: false,
+			}
+		);
+		dialog.new_guild_settings = true;
+		assert_eq!(
+			dialog.effective_join_defaults(),
+			crate::vencord_mods::GuildJoinDefaults {
+				muted: true,
+				suppress_everyone: true,
+				suppress_roles: false,
+			}
+		);
 	}
 }

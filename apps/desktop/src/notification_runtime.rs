@@ -32,6 +32,8 @@ pub struct Runtime {
 	badge_check: Option<Instant>,
 	badge_status: &'static str,
 	no_system_badge: bool,
+	dm_pings: ui::vencord_mods::OnePingPerDmTracker,
+	pub last_xsoverlay_payload: Option<String>,
 }
 impl Runtime {
 	fn ring_cue(&mut self, ringing: Option<(Id, Sound)>, now: Instant) -> Option<Sound> {
@@ -58,6 +60,8 @@ impl Runtime {
 	pub fn clear(&mut self, window: &winit::window::Window) {
 		self.sounds.stop();
 		self.ring = None;
+		self.dm_pings = Default::default();
+		self.last_xsoverlay_payload = None;
 		if self.badge.is_some_and(|count| count > 0) {
 			let _ = platform::badge::set(window, 0);
 		}
@@ -153,12 +157,22 @@ impl Runtime {
 		let mut sound = None;
 		while let Some(notification) = state.take_notification() {
 			let current = focused && ui.viewing_latest(notification.channel);
+			let is_dm = state
+				.channel(notification.channel)
+				.is_some_and(|channel| channel.guild.is_none());
+			if current {
+				self.dm_pings.mark_read(notification.channel.0);
+			}
+			let dm_allowed = !is_dm
+				|| current || self
+				.dm_pings
+				.should_alert(notification.channel.0, ui.one_ping_per_dm.into());
 			let cue = if current {
 				Sound::CurrentChannel
 			} else {
 				Sound::Message
 			};
-			if audible {
+			if audible && dm_allowed {
 				if ui.notifications_enabled && !current {
 					let image_path = state.user.as_ref().and_then(|user| {
 						crate::avatars::notification_image_path(user.id, &notification.avatar_key)
@@ -175,6 +189,10 @@ impl Runtime {
 					sound = Some(cue);
 				}
 			}
+		}
+		if let Some(Alert::Message { title, body, .. }) = &alert {
+			self.last_xsoverlay_payload =
+				ui::vencord_mods::format_xsoverlay_payload(title, body, ui.xs_overlay.into());
 		}
 		let incoming = state.voice.incoming.filter(|id| {
 			audible && state.notification_allowed(*id) && options.allows(Sound::IncomingRing)
@@ -216,6 +234,12 @@ impl Runtime {
 			self.sounds.status()
 		};
 		alert
+	}
+
+	/// Returns whether the secret ringtone should be used for incoming calls outside special events.
+	#[must_use]
+	pub fn use_secret_ringtone(&self, ui: &ui::MessagingUi, is_special_event: bool) -> bool {
+		ui::vencord_mods::should_use_secret_ringtone(is_special_event, ui.secret_ring_tone.into())
 	}
 }
 
@@ -343,5 +367,55 @@ mod tests {
 			);
 			assert_eq!(applied.as_slice(), expected.as_slice());
 		}
+	}
+
+	#[test]
+	fn runtime_vencord_mods_respect_enabled_and_disabled_states() {
+		let mut runtime = Runtime::default();
+		let disabled = ui::MessagingUi::default();
+		assert!(!runtime.use_secret_ringtone(&disabled, false));
+		assert!(
+			runtime
+				.dm_pings
+				.should_alert(77, disabled.one_ping_per_dm.into())
+		);
+		assert!(
+			runtime
+				.dm_pings
+				.should_alert(77, disabled.one_ping_per_dm.into())
+		);
+		assert_eq!(
+			ui::vencord_mods::format_xsoverlay_payload("Title", "Body", disabled.xs_overlay.into()),
+			None
+		);
+
+		let enabled = ui::MessagingUi {
+			secret_ring_tone: true,
+			one_ping_per_dm: true,
+			xs_overlay: true,
+			..Default::default()
+		};
+		assert!(runtime.use_secret_ringtone(&enabled, false));
+		assert!(!runtime.use_secret_ringtone(&enabled, true));
+		assert!(
+			runtime
+				.dm_pings
+				.should_alert(88, enabled.one_ping_per_dm.into())
+		);
+		assert!(
+			!runtime
+				.dm_pings
+				.should_alert(88, enabled.one_ping_per_dm.into())
+		);
+		runtime.dm_pings.mark_read(88);
+		assert!(
+			runtime
+				.dm_pings
+				.should_alert(88, enabled.one_ping_per_dm.into())
+		);
+		assert!(
+			ui::vencord_mods::format_xsoverlay_payload("Title", "Body", enabled.xs_overlay.into())
+				.is_some()
+		);
 	}
 }

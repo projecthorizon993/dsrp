@@ -736,6 +736,8 @@ fn more_menu(
 	user: &User,
 	dm_channel: Option<Id>,
 	full: &mut bool,
+	session: &ProfileSession,
+	raw_theme_colors: Option<[u32; 2]>,
 ) -> Option<Action> {
 	let colors = design::palette(ui);
 	let mut action = None;
@@ -761,6 +763,19 @@ fn more_menu(
 			ui.close();
 		}
 		copy_username_button(ui, state, user);
+		if let Some(url) = session.avatar_cdn_url(user)
+			&& ui.button("Copy Avatar URL").clicked()
+		{
+			ui.ctx().copy_text(url);
+			ui.close();
+		}
+		if let Some([primary, accent]) = raw_theme_colors
+			&& let Some(encoded) = session.encode_3y3_theme_colors(primary, accent)
+			&& ui.button("Copy 3y3 Theme").clicked()
+		{
+			ui.ctx().copy_text(encoded);
+			ui.close();
+		}
 	}
 	if user.webhook || own_profile {
 		return action;
@@ -1760,6 +1775,7 @@ fn role_chips(
 	state: &State,
 	user: Id,
 	guild: &model::GuildProfile,
+	better_role_context: bool,
 ) {
 	let Some(roles) = state.guild_roles(guild.guild) else {
 		return;
@@ -1828,7 +1844,7 @@ fn role_chips(
 				(*width - 21.0).max(0.0),
 			);
 			let size = vec2(*width, galley.size().y + 6.0);
-			let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+			let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
 			ui.painter().rect_filled(rect, 6, theme.chip);
 			let color = if role.color == 0 {
 				theme.muted
@@ -1842,7 +1858,27 @@ fn role_chips(
 				galley,
 				theme.text,
 			);
-			response.on_hover_text(&role.name);
+			let role_info = crate::vencord_mods::role_context_info(
+				role.id.0,
+				role.color,
+				None,
+				better_role_context.into(),
+			);
+			let response = response.on_hover_text(&role.name);
+			if let Some((hex, icon_url)) = role_info {
+				response.context_menu(|ui| {
+					if ui.button(format!("Copy Role Color ({hex})")).clicked() {
+						ui.ctx().copy_text(hex.clone());
+						ui.close();
+					}
+					if let Some(url) = icon_url.as_ref()
+						&& ui.button("Copy Role Icon URL").clicked()
+					{
+						ui.ctx().copy_text(url.clone());
+						ui.close();
+					}
+				});
+			}
 		}
 		let hidden = roles.len() - visible;
 		if hidden > 0 {
@@ -2258,6 +2294,14 @@ pub struct ProfileSession {
 	full_tab: FullTab,
 	/// The one automatic note read made for the open card, so a failure is not retried.
 	note_requested: Option<(u64, Id)>,
+	pub(crate) no_profile_themes: bool,
+	pub(crate) fake_profile_themes: bool,
+	pub(crate) permissions_viewer: bool,
+	pub(crate) view_icons: bool,
+	pub(crate) better_role_context: bool,
+	pub(crate) review_db: bool,
+	pub(crate) mutual_group_dms: bool,
+	pub(crate) reviews: Vec<(String, String)>,
 }
 
 pub enum ProfileEffect {
@@ -2427,6 +2471,80 @@ impl ProfileSession {
 
 	pub fn drain_effects(&mut self) -> Vec<ProfileEffect> {
 		std::mem::take(&mut self.pending)
+	}
+	pub(crate) fn effective_theme_colors(
+		&self,
+		data: Option<&model::UserProfile>,
+	) -> Option<[u32; 2]> {
+		let raw = data.and_then(|d| {
+			d.theme_colors.or_else(|| {
+				let bio = d
+					.guild
+					.as_ref()
+					.map(|g| g.bio.as_str())
+					.filter(|s| !s.is_empty())
+					.unwrap_or(&d.bio);
+				crate::vencord_mods::decode_3y3_theme(bio, self.fake_profile_themes.into())
+			})
+		});
+		crate::vencord_mods::effective_profile_theme(raw, self.no_profile_themes.into())
+	}
+	pub(crate) fn encode_3y3_theme_colors(
+		&self,
+		primary_rgb: u32,
+		accent_rgb: u32,
+	) -> Option<String> {
+		crate::vencord_mods::encode_3y3_theme(
+			primary_rgb,
+			accent_rgb,
+			self.fake_profile_themes.into(),
+		)
+	}
+	pub(crate) fn decoded_permissions(&self, bitfield: u64) -> Vec<&'static str> {
+		crate::vencord_mods::decode_permissions(bitfield, self.permissions_viewer.into())
+	}
+	pub(crate) fn avatar_cdn_url(&self, user: &User) -> Option<String> {
+		let hash = user.avatar.as_deref()?;
+		crate::vencord_mods::cdn_user_avatar_url(user.id.0, hash, self.view_icons.into())
+	}
+	pub(crate) fn formatted_reviews(&self) -> Vec<String> {
+		self.reviews
+			.iter()
+			.filter_map(|(author, comment)| {
+				crate::vencord_mods::format_user_review(author, comment, self.review_db.into())
+			})
+			.collect()
+	}
+	pub(crate) fn mutual_group_dm_channels(&self, state: &State, user_id: Id) -> Vec<(Id, String)> {
+		let groups: Vec<(u64, Vec<u64>)> = state
+			.channels
+			.iter()
+			.filter(|c| c.kind == 3)
+			.map(|c| {
+				(
+					c.id.0,
+					c.recipients.iter().map(|u| u.id.0).collect::<Vec<u64>>(),
+				)
+			})
+			.collect();
+		let refs: Vec<(u64, &[u64])> = groups
+			.iter()
+			.map(|(id, members)| (*id, members.as_slice()))
+			.collect();
+		let ids = crate::vencord_mods::mutual_group_dm_ids(
+			&refs,
+			user_id.0,
+			self.mutual_group_dms.into(),
+		);
+		ids.into_iter()
+			.filter_map(|id| {
+				state
+					.channels
+					.iter()
+					.find(|c| c.id.0 == id)
+					.map(|c| (c.id, c.name.clone()))
+			})
+			.collect()
 	}
 }
 
@@ -2733,7 +2851,18 @@ pub fn show_with_session(
 	// Height shared by both full-profile columns below the close button.
 	let column = (bounds.height() - 48.0).max(80.0) - 36.0;
 	let data = view.and_then(|v| v.data.as_ref());
-	let theme = Theme::new(&colors, data.and_then(|d| d.theme_colors));
+	let raw_theme_colors = data.and_then(|d| {
+		d.theme_colors.or_else(|| {
+			let bio = d
+				.guild
+				.as_ref()
+				.map(|g| g.bio.as_str())
+				.filter(|s| !s.is_empty())
+				.unwrap_or(&d.bio);
+			crate::vencord_mods::decode_3y3_theme(bio, session.fake_profile_themes.into())
+		})
+	});
+	let theme = Theme::new(&colors, session.effective_theme_colors(data));
 	// The board column sits on the modal, not the profile theme, so it keeps app colors.
 	let panel_theme = Theme::new(&colors, None);
 	let guild = state
@@ -2834,7 +2963,15 @@ pub fn show_with_session(
 					ui.spacing_mut().item_spacing.x = 8.0;
 					let more = header_circle(ui, Icon::More, "profiles-show-more", true);
 					egui::Popup::menu(&more).id(menu_id).show(|ui| {
-						if let Some(picked) = more_menu(ui, state, user, dm_channel, &mut expand) {
+						if let Some(picked) = more_menu(
+							ui,
+							state,
+							user,
+							dm_channel,
+							&mut expand,
+							session,
+							raw_theme_colors,
+						) {
 							action = Some(picked);
 						}
 					});
@@ -3189,9 +3326,15 @@ pub fn show_with_session(
 								let more =
 									square_action(ui, &theme, Icon::More, "profiles-show-more");
 								egui::Popup::menu(&more).id(menu_id).show(|ui| {
-									if let Some(picked) =
-										more_menu(ui, state, user, dm_channel, &mut expand)
-									{
+									if let Some(picked) = more_menu(
+										ui,
+										state,
+										user,
+										dm_channel,
+										&mut expand,
+										session,
+										raw_theme_colors,
+									) {
 										action = Some(picked);
 									}
 								});
@@ -3360,7 +3503,71 @@ pub fn show_with_session(
 											"profiles-show-roles",
 											full,
 										);
-										role_chips(ui, &theme, state, data.user.id, guild);
+										role_chips(
+											ui,
+											&theme,
+											state,
+											data.user.id,
+											guild,
+											session.better_role_context,
+										);
+										if session.permissions_viewer
+											&& let Some(roles) = state.guild_roles(guild.guild)
+										{
+											let assigned =
+												state.profile_role_ids(data.user.id, guild);
+											let combined: u64 = roles
+												.iter()
+												.filter(|r| {
+													r.id == guild.guild || assigned.contains(&r.id)
+												})
+												.fold(0_u64, |acc, r| acc | (r.bits as u64));
+											let perms = session.decoded_permissions(combined);
+											if !perms.is_empty() {
+												section(
+													ui,
+													&theme,
+													&mut sections,
+													"Permissions",
+													full,
+												);
+												ui.label(
+													RichText::new(perms.join(", "))
+														.size(12.0)
+														.color(theme.muted),
+												);
+											}
+										}
+									}
+									let mutual_groups = if !own && !user.webhook {
+										session.mutual_group_dm_channels(state, user.id)
+									} else {
+										Vec::new()
+									};
+									if !mutual_groups.is_empty() {
+										section(
+											ui,
+											&theme,
+											&mut sections,
+											"Mutual Group DMs",
+											full,
+										);
+										for (_, name) in mutual_groups {
+											ui.label(RichText::new(name).size(body));
+										}
+									}
+									let formatted_reviews = if !user.webhook {
+										session.formatted_reviews()
+									} else {
+										Vec::new()
+									};
+									if !formatted_reviews.is_empty() {
+										section(ui, &theme, &mut sections, "Reviews", full);
+										for review in formatted_reviews {
+											ui.label(
+												RichText::new(review).size(body).color(theme.muted),
+											);
+										}
 									}
 									section(
 										ui,
@@ -4728,5 +4935,109 @@ mod tests {
 			assert!(opening.is_none());
 			output.drop_without_applying_deltas();
 		}
+	}
+
+	#[test]
+	fn profile_vencord_mods_enabled_vs_disabled() {
+		let state = test_support::demo_state();
+		let mut user = state.user.clone().unwrap();
+		user.avatar = Some("0123456789abcdef0123456789abcdef".to_owned());
+
+		let mut session = ProfileSession::default();
+		let encoded_3y3 = {
+			session.fake_profile_themes = true;
+			session
+				.encode_3y3_theme_colors(0x112233, 0x445566)
+				.expect("fake_profile_themes enabled should encode 3y3")
+		};
+		let profile = model::UserProfile {
+			user: user.clone(),
+			username: user.name.clone(),
+			global_name: None,
+			banner: None,
+			accent_color: None,
+			bio: format!("hello {encoded_3y3}"),
+			pronouns: String::new(),
+			badges: Vec::new(),
+			connections: Vec::new(),
+			mutual_guilds: Vec::new(),
+			mutual_friends: Vec::new(),
+			guild: None,
+			theme_colors: None,
+			clan: None,
+			board: None,
+			limited: false,
+		};
+
+		// fake_profile_themes enabled vs disabled
+		session.fake_profile_themes = false;
+		assert_eq!(session.effective_theme_colors(Some(&profile)), None);
+		assert_eq!(session.encode_3y3_theme_colors(0x112233, 0x445566), None);
+		session.fake_profile_themes = true;
+		assert_eq!(
+			session.effective_theme_colors(Some(&profile)),
+			Some([0x112233, 0x445566])
+		);
+
+		// no_profile_themes enabled vs disabled
+		session.no_profile_themes = true;
+		assert_eq!(session.effective_theme_colors(Some(&profile)), None);
+
+		// permissions_viewer enabled vs disabled
+		assert!(session.decoded_permissions(1 << 3).is_empty());
+		session.permissions_viewer = true;
+		assert_eq!(session.decoded_permissions(1 << 3), vec!["ADMINISTRATOR"]);
+
+		// view_icons enabled vs disabled
+		assert_eq!(session.avatar_cdn_url(&user), None);
+		session.view_icons = true;
+		assert!(session.avatar_cdn_url(&user).is_some());
+
+		// better_role_context enabled vs disabled
+		assert_eq!(
+			crate::vencord_mods::role_context_info(1, 0x123456, None, false.into()),
+			None
+		);
+		assert_eq!(
+			crate::vencord_mods::role_context_info(1, 0x123456, None, true.into()),
+			Some(("#123456".to_owned(), None))
+		);
+
+		// review_db enabled vs disabled
+		session
+			.reviews
+			.push(("alice".to_owned(), "great!".to_owned()));
+		assert!(session.formatted_reviews().is_empty());
+		session.review_db = true;
+		assert_eq!(session.formatted_reviews(), vec!["alice: great!"]);
+
+		// mutual_group_dms enabled vs disabled
+		let mut group_state = test_support::demo_state();
+		let mut target = user.clone();
+		target.id = Id(999_999);
+		group_state.channels.push(model::Channel {
+			icon: None,
+			last_message: None,
+			id: Id(888_888),
+			guild: None,
+			parent_id: None,
+			position: 0,
+			name: "Study Group".to_owned(),
+			kind: 3,
+			recipients: vec![target.clone()],
+			member_list_id: None,
+			message_count: None,
+			tags: None,
+		});
+		assert!(
+			session
+				.mutual_group_dm_channels(&group_state, target.id)
+				.is_empty()
+		);
+		session.mutual_group_dms = true;
+		assert_eq!(
+			session.mutual_group_dm_channels(&group_state, target.id),
+			vec![(Id(888_888), "Study Group".to_owned())]
+		);
 	}
 }

@@ -934,6 +934,19 @@ impl MessagingUi {
 			self.attachment_files.clone()
 		}
 	}
+	pub(super) fn prepare_send_names(&self, channel: Id) -> Vec<String> {
+		self.selected_files()
+			.iter()
+			.enumerate()
+			.map(|(index, (name, _))| {
+				vencord_mods::anonymise_file_name(
+					name,
+					index as u64 ^ channel.0,
+					self.anonymise_file_names.into(),
+				)
+			})
+			.collect()
+	}
 	/// Textures for `attachment_previews`, uploaded once per pixel buffer and reused per frame.
 	fn attachment_textures(&mut self, ctx: &egui::Context) -> Vec<Option<egui::TextureHandle>> {
 		let count = self.selected_files().len();
@@ -2716,14 +2729,88 @@ impl MessagingUi {
 		}
 		let clean_links = self.interface_tweak_on(extensions::InterfaceTweak::CleanOutgoingLinks);
 		let clear_urls = self.clear_urls;
-		let original_draft = if self.convert_emoticons || clean_links || clear_urls {
+		let now_unix = std::time::SystemTime::now()
+			.duration_since(std::time::UNIX_EPOCH)
+			.map_or(0_i64, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+		if let Some(friend_cmd) =
+			vencord_mods::parse_friend_invite_command(draft, self.friend_invites.into())
+		{
+			state.status = match friend_cmd {
+				vencord_mods::FriendInviteCommand::Create => {
+					"Friend invite links require Discord's friend-invite endpoint."
+				}
+				vencord_mods::FriendInviteCommand::View => {
+					"No active friend invite links cached in this session."
+				}
+				vencord_mods::FriendInviteCommand::Revoke => {
+					"Friend invite revocation requires Discord's friend-invite endpoint."
+				}
+			};
+			self.clear_draft(state, channel);
+			return;
+		}
+		if self.spotify_share_commands
+			&& let Some(rest) = draft.trim().strip_prefix("/spotify ")
+			&& let Some((kind, url)) = rest.trim().split_once(char::is_whitespace)
+			&& let Some(formatted) =
+				vencord_mods::format_spotify_share(kind, url, self.spotify_share_commands.into())
+		{
+			state.drafts.insert(channel, formatted);
+		}
+		let user_name = state
+			.user
+			.as_ref()
+			.map(|u| u.name.clone())
+			.unwrap_or_default();
+		let channel_name = state
+			.channel(channel)
+			.map(|c| state.conversation_name(c).to_owned())
+			.unwrap_or_default();
+		let needs_transform = self.convert_emoticons
+			|| clean_links
+			|| clear_urls
+			|| self.text_replace
+			|| self.send_timestamps
+			|| self.custom_commands;
+		let original_draft = if needs_transform {
 			let convert_emoticons = self.convert_emoticons;
+			let text_replace = self.text_replace;
+			let send_timestamps = self.send_timestamps;
+			let custom_commands = self.custom_commands;
 			state.drafts.get_mut(&channel).map(|draft| {
 				let mut converted = if convert_emoticons {
 					emoticons::convert(draft)
 				} else {
 					draft.clone()
 				};
+				if let Some(expanded) = vencord_mods::expand_custom_command(
+					&converted,
+					&[],
+					&user_name,
+					&channel_name,
+					custom_commands.into(),
+				) {
+					converted = expanded;
+				}
+				if text_replace {
+					converted =
+						vencord_mods::apply_text_replace(&converted, &[], text_replace.into());
+				}
+				if send_timestamps && now_unix > 0 {
+					let rewritten: Vec<String> = converted
+						.split(' ')
+						.map(|word| {
+							vencord_mods::parse_relative_timestamp(
+								word,
+								now_unix,
+								vencord_mods::TimestampStyle::ShortDateTime,
+								send_timestamps.into(),
+							)
+							.unwrap_or_else(|| word.to_owned())
+						})
+						.collect();
+					converted = rewritten.join(" ");
+				}
 				if clean_links && let Some(cleaned) = clean_links::clean(&converted) {
 					converted = cleaned;
 				}
@@ -2735,13 +2822,9 @@ impl MessagingUi {
 		} else {
 			None
 		};
-		if let Some(command) = state.prepare_send_with_attachments(
-			&self
-				.selected_files()
-				.iter()
-				.map(|(name, _)| name.as_str())
-				.collect::<Vec<_>>(),
-		) {
+		let attachment_names = self.prepare_send_names(channel);
+		let attachment_refs: Vec<&str> = attachment_names.iter().map(String::as_str).collect();
+		if let Some(command) = state.prepare_send_with_attachments(&attachment_refs) {
 			// Consume this selection once, before desktop dispatch.
 			self.stage_pending_upload(ctx, &command);
 			self.timeline.follow_latest(state);
@@ -3298,7 +3381,27 @@ impl MessagingUi {
 			&& ctx.memory(|m| m.has_focus(composer_id));
 		if let Some((paste_channel, target, text)) = pasted_text {
 			if paste_enabled && paste_channel == channel && target == composer_id {
-				ctx.input_mut(|i| i.events.push(egui::Event::Paste(text)));
+				let paste_text = if (text.trim().starts_with("http://")
+					|| text.trim().starts_with("https://"))
+					&& let Some(edit_state) = egui::text_edit::TextEditState::load(ctx, composer_id)
+					&& let Some(range) = edit_state.cursor.char_range()
+					&& !range.is_empty()
+					&& let Some(draft) = state.drafts.get(&channel)
+				{
+					let [min, max] = range.sorted_cursors();
+					let chars: Vec<char> = draft.chars().collect();
+					let start = min.index.min(chars.len());
+					let end = max.index.min(chars.len());
+					let selected: String = chars[start..end].iter().collect();
+					vencord_mods::paste_url_with_selection(
+						&selected,
+						&text,
+						self.no_masked_url_paste.into(),
+					)
+				} else {
+					text
+				};
+				ctx.input_mut(|i| i.events.push(egui::Event::Paste(paste_text)));
 				self.pasted_text_frame = Some(ctx.cumulative_frame_nr());
 			} else {
 				state.status = "Paste cancelled; focus the message and paste again";
@@ -3503,6 +3606,30 @@ impl MessagingUi {
 				&& new_content_valid
 				&& !oversized
 		};
+		if !editing_here
+			&& vencord_mods::should_show_message_preview(
+				composer_content,
+				self.preview_message.into(),
+			) {
+			design::glass_frame(ui, colors.raised, egui::Margin::symmetric(10, 6))
+				.corner_radius(6)
+				.show(ui, |ui| {
+					ui.horizontal_wrapped(|ui| {
+						ui.label(
+							RichText::new("Preview:")
+								.size(11.5)
+								.strong()
+								.color(colors.muted),
+						);
+						ui.label(
+							RichText::new(composer_content)
+								.size(13.0)
+								.color(colors.text),
+						);
+					});
+				});
+			ui.add_space(4.0);
+		}
 		if cap_top.is_some() {
 			// The cap and the input form one block: undo the automatic vertical item gap.
 			ui.add_space(-ui.spacing().item_spacing.y);
@@ -3608,16 +3735,31 @@ impl MessagingUi {
                             },
                             Some(emoji_picker::Pick::React(_, _) | emoji_picker::Pick::Choose(_)) => None,
                             Some(emoji_picker::Pick::Sticker(sticker)) => {
-                                if editing_here { state.status = "Finish or cancel the edit before sending a sticker."; }
-                                else if self.upload_busy { state.status = "Wait for the upload before sending a sticker."; }
-                                else if let Some(command) = state.prepare_sticker_send(&sticker) { self.timeline.follow_latest(state); commands.push(command); }
-                                None
+                                if editing_here {
+                                    state.status = "Finish or cancel the edit before sending a sticker.";
+                                    None
+                                } else if vencord_mods::should_paste_sticker_link(self.sticker_paste.into()) {
+                                    Some(format!("https://media.discordapp.net/stickers/{}.png ", sticker.id.0))
+                                } else if self.upload_busy {
+                                    state.status = "Wait for the upload before sending a sticker.";
+                                    None
+                                } else {
+                                    if let Some(command) = state.prepare_sticker_send(&sticker) {
+                                        self.timeline.follow_latest(state);
+                                        commands.push(command);
+                                    }
+                                    None
+                                }
                             },
                             Some(emoji_picker::Pick::Send(url)) => {
                                 if editing_here {
                                     state.status = "Finish or cancel the edit before sending a GIF.";
+                                    None
+                                } else if vencord_mods::should_paste_gif_link(self.gif_paste.into()) {
+                                    Some(format!("{url} "))
                                 } else if self.upload_busy || !state.can_send(channel) {
                                     state.status = "Sending is unavailable with the current connection or permissions";
+                                    None
                                 } else {
                                     let saved = state.drafts.insert(channel, url);
                                     let command = state.prepare_send();
@@ -3633,8 +3775,8 @@ impl MessagingUi {
                                         self.timeline.follow_latest(state);
                                         commands.push(command);
                                     }
+                                    None
                                 }
-                                None
                             }
                             None => None,
                         };
@@ -4175,6 +4317,33 @@ impl MessagingUi {
 
 	pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
+		typing::set_animate(!self.no_typing_animation);
+		typing::set_tweaks(self.typing_tweaks);
+		markdown::set_shiki_codeblocks(self.shiki_codeblocks);
+		self.profile.no_profile_themes = self.no_profile_themes;
+		self.profile.fake_profile_themes = self.fake_profile_themes;
+		self.profile.permissions_viewer = self.permissions_viewer;
+		self.profile.view_icons = self.view_icons;
+		self.profile.better_role_context = self.better_role_context;
+		self.profile.review_db = self.review_db;
+		self.profile.mutual_group_dms = self.mutual_group_dms;
+		for picker in [&mut self.emoji_picker, &mut self.reaction_picker] {
+			picker.fav_emoji_first = self.fav_emoji_first;
+			picker.expression_cloner = self.expression_cloner;
+			picker.better_gif_picker = self.better_gif_picker;
+			picker.better_gif_alt_text = self.better_gif_alt_text;
+			picker.gif_provider_switcher = self.gif_provider_switcher;
+			picker.greet_sticker_picker = self.greet_sticker_picker;
+		}
+		self.search.replace_google_search = self.replace_google_search;
+		self.search.full_search_context = self.full_search_context;
+		self.server_menu.server_info = self.server_info;
+		self.server_menu.show_hidden_things = self.show_hidden_things;
+		self.server_menu.view_icons = self.view_icons;
+		self.forum.override_forum_defaults = self.override_forum_defaults;
+		self.join_server.new_guild_settings = self.new_guild_settings;
+		self.server_settings.invites.pause_invites_forever = self.pause_invites_forever;
+		self.channel_menu.permission_free_will = self.permission_free_will;
 		self.timeline.download.gif_favorites = state
 			.gifs
 			.favorites
@@ -4922,6 +5091,46 @@ impl MessagingUi {
 							.then_some(self.reading_preferences.double_click_emoji());
 						self.timeline.message_click_actions = self.message_click_actions;
 						self.timeline.show_all_message_buttons = self.show_all_message_buttons;
+						self.timeline.irc_colors = self.irc_colors;
+						self.timeline.better_role_dot = self.better_role_dot;
+						self.timeline.force_owner_crown = self.force_owner_crown;
+						self.timeline.show_me_your_name = self.show_me_your_name;
+						self.timeline.user_messages_pronouns = self.user_messages_pronouns;
+						self.timeline.message_latency = self.message_latency;
+						self.timeline.no_blocked_messages = self.no_blocked_messages;
+						self.timeline.no_unblock_to_jump = self.no_unblock_to_jump;
+						self.timeline.quick_mention = self.quick_mention;
+						self.timeline.quick_reply = self.quick_reply;
+						self.timeline.mention_avatars = self.mention_avatars;
+						self.timeline.unsuppress_embeds = self.unsuppress_embeds;
+						self.timeline.message_link_embeds = self.message_link_embeds;
+						self.timeline.message_logger = self.message_logger;
+						self.timeline.valid_reply = self.valid_reply;
+						self.timeline.valid_user = self.valid_user;
+						self.timeline.super_reaction_tweaks = self.super_reaction_tweaks;
+						self.timeline.theme_attributes = self.theme_attributes;
+						self.timeline.image_zoom = self.image_zoom;
+						self.timeline.unlocked_avatar_zoom = self.unlocked_avatar_zoom;
+						self.timeline.color_sighted = self.color_sighted;
+						self.timeline.show_timeout_duration = self.show_timeout_duration;
+						self.timeline.silent_typing = self.silent_typing;
+						self.timeline.i_love_spam = self.i_love_spam;
+						self.timeline.add_attachments = self.add_attachments;
+						self.timeline.full_user_in_chatbox = self.full_user_in_chatbox;
+						self.timeline.voice_messages = self.voice_messages;
+						self.timeline.download.hide_attachments = self.hide_attachments;
+						self.timeline.download.no_mosaic = self.no_mosaic;
+						self.timeline.download.blur_nsfw = self.blur_nsfw;
+						self.timeline.download.nsfw_channel =
+							channel.as_ref().is_some_and(|c| c.nsfw);
+						self.timeline.download.image_link = self.image_link;
+						self.timeline.download.reverse_image_search = self.reverse_image_search;
+						self.timeline.download.copy_file_contents = self.copy_file_contents;
+						self.timeline.download.voice_download = self.voice_download;
+						self.timeline.download.dearrow = self.dearrow;
+						self.timeline.download.fix_youtube_embeds = self.fix_youtube_embeds;
+						self.timeline.download.youtube_adblock = self.youtube_adblock;
+						self.timeline.download.fix_spotify_embeds = self.fix_spotify_embeds;
 						self.timeline.instant_scrolling =
 							!self.reading_preferences.smooth_scrolling;
 						self.timeline.extension_actions = self.extensions.message_actions();
@@ -5060,6 +5269,17 @@ impl MessagingUi {
 						if std::mem::take(&mut self.timeline.reply_started) {
 							self.focus_switched_composer = true;
 							ctx.request_repaint();
+						}
+						if let Some(mention) = self.timeline.quick_mention_insert.take()
+							&& let Some(channel) = state.selected
+						{
+							state.drafts.entry(channel).or_default().push_str(&mention);
+							self.draft_changes.push(channel);
+							self.focus_switched_composer = true;
+							ctx.request_repaint();
+						}
+						if let Some(_unsuppress) = self.timeline.unsuppress_embed_request.take() {
+							state.status = "Embeds unsuppressed for this message view.";
 						}
 						if let Some(target) = self.timeline.reply_target.take() {
 							if let Some(command) = state.open_reply_target(target) {

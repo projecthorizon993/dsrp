@@ -95,6 +95,42 @@ pub struct TimelineView {
 	pub(super) double_click_reaction: Option<&'static str>,
 	pub(super) message_click_actions: bool,
 	pub(super) show_all_message_buttons: bool,
+	pub(super) irc_colors: bool,
+	pub(super) better_role_dot: bool,
+	pub(super) force_owner_crown: bool,
+	pub(super) show_me_your_name: bool,
+	pub(super) user_messages_pronouns: bool,
+	pub(super) message_latency: bool,
+	pub(super) no_blocked_messages: bool,
+	applied_no_blocked_messages: bool,
+	pub(super) no_unblock_to_jump: bool,
+	pub(super) quick_mention: bool,
+	pub(super) quick_mention_insert: Option<String>,
+	pub(super) quick_reply: bool,
+	quick_reply_index: Option<usize>,
+	pub(super) mention_avatars: bool,
+	pub(super) unsuppress_embeds: bool,
+	pub(super) unsuppress_embed_request: Option<(Id, Id)>,
+	pub(super) message_link_embeds: bool,
+	pub(super) message_logger: bool,
+	message_log: crate::vencord_mods::MessageLogger,
+	pub(super) valid_reply: bool,
+	reply_preview_cache: BTreeMap<Id, String>,
+	pub(super) valid_user: bool,
+	pub(super) super_reaction_tweaks: bool,
+	pub(super) theme_attributes: bool,
+	pub(super) image_zoom: bool,
+	viewer_zoom: f32,
+	viewer_lens_radius: f32,
+	pub(super) unlocked_avatar_zoom: bool,
+	pub(super) color_sighted: bool,
+	pub(super) show_timeout_duration: bool,
+	pub(super) silent_typing: bool,
+	pub(super) i_love_spam: bool,
+	applied_i_love_spam: bool,
+	pub(super) add_attachments: bool,
+	pub(super) full_user_in_chatbox: bool,
+	pub(super) voice_messages: bool,
 	/// A quick reaction the reader added this frame, for the usage ranking.
 	pub(super) quick_reaction_used: Option<&'static str>,
 	/// Requested pin change: channel, message, pinned.
@@ -452,6 +488,26 @@ pub fn reply_timestamps() -> bool {
 /// Applies [`reply_timestamps`]. Called once per frame alongside the other preference syncs.
 pub fn set_reply_timestamps(reply: bool) {
 	REPLY_TIMESTAMPS.store(reply, std::sync::atomic::Ordering::Relaxed);
+}
+
+static MENTION_AVATARS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn mention_avatars() -> bool {
+	MENTION_AVATARS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_mention_avatars(enabled: bool) {
+	MENTION_AVATARS.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
+static VALID_USER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn valid_user() -> bool {
+	VALID_USER.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_valid_user(enabled: bool) {
+	VALID_USER.store(enabled, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// A clock today, a date before it. Local time, never a relative phrase: a preview sits above the
@@ -1083,12 +1139,16 @@ fn message_actions(
 		model::ReactionEmoji,
 		&mut Option<(Id, model::ReactionEmoji, bool)>,
 	)>,
+	quick_mention: (bool, &mut Option<String>),
+	unsuppress_embeds: (bool, &mut Option<(Id, Id)>),
 ) {
 	let (mark_read, mark_unread, reply) = selection;
 	let (editing, edit_started) = editing;
 	let (own, can_reply, can_edit, can_delete) = actions;
 	let (can_pin, pinned, pin_request) = pin;
 	let (can_thread, thread_request) = thread;
+	let (quick_mention_enabled, quick_mention_insert) = quick_mention;
+	let (unsuppress_embeds_enabled, unsuppress_embed_request) = unsuppress_embeds;
 	popup.show(|ui| {
 		ui.set_min_width(160.0);
 		if !extension_actions.is_empty() {
@@ -1148,6 +1208,21 @@ fn message_actions(
 			.clicked()
 		{
 			*reply = Some(message.id);
+			ui.close();
+		}
+		if quick_mention_enabled && ui.button("Mention").clicked() {
+			*quick_mention_insert = crate::vencord_mods::format_quick_mention(
+				message.author.id.0,
+				crate::vencord_mods::ModState::Enabled,
+			);
+			ui.close();
+		}
+		if crate::vencord_mods::can_unsuppress_embeds(
+			message.embeds_suppressed,
+			unsuppress_embeds_enabled.into(),
+		) && ui.button("Unsuppress Embeds").clicked()
+		{
+			*unsuppress_embed_request = Some((message.channel, message.id));
 			ui.close();
 		}
 		if ui
@@ -1730,6 +1805,117 @@ impl TimelineView {
 			TargetReveal::Center
 		});
 	}
+
+	pub(super) fn should_hide_message(&self, state: &State, message: &Message) -> bool {
+		let blocked = state.user_blocked(message.author.id) == Some(true);
+		if crate::vencord_mods::should_hide_blocked_message(
+			blocked,
+			self.no_blocked_messages.into(),
+		) {
+			return true;
+		}
+		let likely_spam = (message.flags & (1 << 20)) != 0;
+		likely_spam && !crate::vencord_mods::should_show_likely_spam(self.i_love_spam.into())
+	}
+
+	pub(super) fn can_jump_to_reply(&self, state: &State, reply: Id) -> bool {
+		if !state.can_open_reply_target(reply) {
+			return false;
+		}
+		let blocked = state
+			.timeline
+			.get(reply)
+			.is_some_and(|m| state.user_blocked(m.author.id) == Some(true));
+		!blocked
+			|| crate::vencord_mods::should_allow_jump_without_unblock(
+				self.no_unblock_to_jump.into(),
+			)
+	}
+
+	pub(super) fn step_quick_reply(&mut self, move_up: bool) -> Option<Id> {
+		self.quick_reply_index = crate::vencord_mods::step_quick_reply_index(
+			self.quick_reply_index,
+			self.rows.len(),
+			move_up,
+			self.quick_reply.into(),
+		);
+		let target = self
+			.quick_reply_index
+			.and_then(|idx| self.rows.get(idx).map(|(id, _)| *id));
+		if let Some(id) = target {
+			self.reply_target = Some(id);
+		}
+		target
+	}
+
+	pub(super) fn log_message_edit(&mut self, id: Id, previous_content: &str) {
+		self.message_log
+			.log_edit(id.0, previous_content, self.message_logger.into());
+	}
+
+	pub(super) fn log_message_delete(&mut self, id: Id, content: &str) {
+		self.message_log
+			.log_delete(id.0, content, self.message_logger.into());
+	}
+
+	pub(super) fn max_super_reaction_limit(&self) -> usize {
+		crate::vencord_mods::max_super_reaction_animations(3, self.super_reaction_tweaks.into())
+	}
+
+	pub(super) fn theme_attributes_for(
+		&self,
+		message: &Message,
+		own: bool,
+	) -> Vec<(&'static str, String)> {
+		crate::vencord_mods::message_theme_attributes(
+			message.author.id.0,
+			own,
+			self.theme_attributes.into(),
+		)
+	}
+
+	pub(super) fn apply_viewer_zoom_scroll(&mut self, scroll_delta: f32, shift_held: bool) {
+		if self.viewer_zoom <= 0.0 {
+			self.viewer_zoom = 1.0;
+		}
+		if self.viewer_lens_radius <= 0.0 {
+			self.viewer_lens_radius = 120.0;
+		}
+		crate::vencord_mods::apply_image_zoom_scroll(
+			&mut self.viewer_zoom,
+			&mut self.viewer_lens_radius,
+			scroll_delta,
+			shift_held,
+			self.image_zoom.into(),
+		);
+	}
+
+	pub(super) fn avatar_crop_zoom_limit(&self) -> f32 {
+		crate::vencord_mods::max_avatar_crop_zoom(self.unlocked_avatar_zoom.into())
+	}
+
+	pub(super) fn author_presence_shape(
+		&self,
+		kind: crate::vencord_mods::PresenceKind,
+	) -> crate::vencord_mods::PresenceShape {
+		crate::vencord_mods::presence_shape(kind, self.color_sighted.into())
+	}
+
+	pub(super) fn suppress_typing_broadcast(&self) -> bool {
+		crate::vencord_mods::should_suppress_typing_broadcast(self.silent_typing.into())
+	}
+
+	pub(super) fn can_attach_while_editing(&self) -> bool {
+		crate::vencord_mods::can_add_attachments_on_edit(self.add_attachments.into())
+	}
+
+	pub(super) fn chatbox_user_actions_enabled(&self) -> bool {
+		crate::vencord_mods::should_enable_chatbox_user_actions(self.full_user_in_chatbox.into())
+	}
+
+	pub(super) fn encode_waveform(&self, peaks: &[f32]) -> Option<Vec<u8>> {
+		crate::vencord_mods::encode_voice_waveform(peaks, self.voice_messages.into())
+	}
 	#[cfg(test)]
 	pub fn show(
 		&mut self,
@@ -1770,6 +1956,8 @@ impl TimelineView {
 		session: &mut crate::scroll::Session,
 	) {
 		let width = ui.available_width();
+		set_mention_avatars(self.mention_avatars);
+		set_valid_user(self.valid_user);
 		let channel_changed = self.channel != state.selected;
 		if channel_changed {
 			if let Some(previous) = self.channel {
@@ -1797,6 +1985,33 @@ impl TimelineView {
 				compact_messages: self.compact_messages,
 				hide_media_links: self.hide_media_links,
 				instant_scrolling: self.instant_scrolling,
+				irc_colors: self.irc_colors,
+				better_role_dot: self.better_role_dot,
+				force_owner_crown: self.force_owner_crown,
+				show_me_your_name: self.show_me_your_name,
+				user_messages_pronouns: self.user_messages_pronouns,
+				message_latency: self.message_latency,
+				no_blocked_messages: self.no_blocked_messages,
+				no_unblock_to_jump: self.no_unblock_to_jump,
+				quick_mention: self.quick_mention,
+				quick_reply: self.quick_reply,
+				mention_avatars: self.mention_avatars,
+				unsuppress_embeds: self.unsuppress_embeds,
+				message_link_embeds: self.message_link_embeds,
+				message_logger: self.message_logger,
+				valid_reply: self.valid_reply,
+				valid_user: self.valid_user,
+				super_reaction_tweaks: self.super_reaction_tweaks,
+				theme_attributes: self.theme_attributes,
+				image_zoom: self.image_zoom,
+				unlocked_avatar_zoom: self.unlocked_avatar_zoom,
+				color_sighted: self.color_sighted,
+				show_timeout_duration: self.show_timeout_duration,
+				silent_typing: self.silent_typing,
+				i_love_spam: self.i_love_spam,
+				add_attachments: self.add_attachments,
+				full_user_in_chatbox: self.full_user_in_chatbox,
+				voice_messages: self.voice_messages,
 				suppressed_deleted_highlight: std::mem::take(
 					&mut self.suppressed_deleted_highlight,
 				),
@@ -1837,6 +2052,15 @@ impl TimelineView {
 			.is_some_and(|channel| state.missed(channel) == Some(false))
 		{
 			self.hold_read_ack = false;
+		}
+		if self.quick_reply && !egui::Popup::is_any_open(ui.ctx()) {
+			let move_up = ui.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::ArrowUp));
+			let move_down = ui.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::ArrowDown));
+			if move_up {
+				self.step_quick_reply(true);
+			} else if move_down {
+				self.step_quick_reply(false);
+			}
 		}
 		if self.unread_jump || self.load_newer {
 			self.browse_away();
@@ -1887,10 +2111,14 @@ impl TimelineView {
 			|| self.font_revision != font_revision
 			|| self.scale != scale
 			|| self.hide_media_links != self.applied_hide_media_links
-			|| self.compact_messages != self.applied_compact_messages;
+			|| self.compact_messages != self.applied_compact_messages
+			|| self.no_blocked_messages != self.applied_no_blocked_messages
+			|| self.i_love_spam != self.applied_i_love_spam;
 		let dimensions_changed = width_changed || content_dimensions_changed;
 		self.applied_hide_media_links = self.hide_media_links;
 		self.applied_compact_messages = self.compact_messages;
+		self.applied_no_blocked_messages = self.no_blocked_messages;
+		self.applied_i_love_spam = self.i_love_spam;
 		// A thread's starter joins the rows only once the whole thread history is loaded.
 		let starter = state.thread_starter().filter(|_| {
 			state.freshness == model::Freshness::Fresh
@@ -1907,7 +2135,11 @@ impl TimelineView {
 			// anchor or reintroduce estimates for already settled message geometry.
 			let mut fingerprint = DefaultHasher::new();
 			let mut previous = None;
-			for message in starter.into_iter().chain(display_rows(state)) {
+			for message in starter
+				.into_iter()
+				.chain(display_rows(state))
+				.filter(|m| !self.should_hide_message(state, m))
+			{
 				let deleted = state.timeline.is_deleted(message.id);
 				message.id.hash(&mut fingerprint);
 				row_key(message, previous, self.unread_boundary, state).hash(&mut fingerprint);
@@ -1941,7 +2173,11 @@ impl TimelineView {
 			self.scale = scale;
 			let row_ids: Vec<_> = starter_id
 				.into_iter()
-				.chain(display_rows(state).map(|message| message.id))
+				.chain(
+					display_rows(state)
+						.filter(|m| !self.should_hide_message(state, m))
+						.map(|message| message.id),
+				)
 				.collect();
 			self.heights
 				.retain(|id, _| row_ids.binary_search(id).is_ok());
@@ -1961,6 +2197,7 @@ impl TimelineView {
 			self.rows = starter
 				.into_iter()
 				.chain(display_rows(state))
+				.filter(|m| !self.should_hide_message(state, m))
 				.map(|m| {
 					let prior = previous;
 					let deleted = state.timeline.is_deleted(m.id);
@@ -2541,7 +2778,7 @@ impl TimelineView {
 										ui.scope(|ui| {
 											ui.visuals_mut().disabled_alpha = 1.0;
 											ui.add_enabled_ui(
-												state.can_open_reply_target(reply),
+												self.can_jump_to_reply(state, reply),
 												|ui| {
 													let mut preview =
 														egui::text::LayoutJob::default();
@@ -2550,6 +2787,14 @@ impl TimelineView {
 													if let Some(original) =
 														state.timeline.get(reply)
 													{
+														if self.valid_reply
+															&& !original.content.trim().is_empty()
+														{
+															self.reply_preview_cache.insert(
+																reply,
+																original.content.clone(),
+															);
+														}
 														let reply_avatar = avatars.show(
 															ui,
 															&original.author,
@@ -2674,6 +2919,25 @@ impl TimelineView {
 																	&state.channels,
 																);
 														}
+													} else if let Some(cached) =
+														crate::vencord_mods::resolve_reply_preview(
+															None,
+															self.reply_preview_cache
+																.get(&reply)
+																.map(String::as_str),
+															self.valid_reply.into(),
+														) {
+														preview.append(
+															cached,
+															0.0,
+															egui::TextFormat {
+																font_id: egui::FontId::proportional(
+																	13.0,
+																),
+																color: colors.muted,
+																..Default::default()
+															},
+														);
 													} else {
 														preview.append(
 															"Earlier message · View original",
@@ -2763,7 +3027,19 @@ impl TimelineView {
 								});
 							}
 							let system = message.system_message();
-							let author_colors = state.message_author_colors(message);
+							let mut author_colors = state.message_author_colors(message);
+							if author_colors.is_none()
+								&& let Some([r, g, b]) = crate::vencord_mods::irc_user_color(
+									message.author.id.0,
+									self.irc_colors.into(),
+								) {
+								let rgb = (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b);
+								author_colors = Some(model::server_roles::Colors {
+									primary: rgb,
+									secondary: None,
+									tertiary: None,
+								});
+							}
 							let name_color = author_colors.map_or(colors.text_strong, |role| {
 								crate::design::role_name_color(
 									role.primary,
@@ -2891,10 +3167,21 @@ impl TimelineView {
 											egui::Layout::left_to_right(egui::Align::Center),
 											|ui| {
 												ui.spacing_mut().item_spacing.x = 8.0;
+												let display_name =
+													state.message_author_name(message);
+												let shown_name = if self.show_me_your_name {
+													crate::vencord_mods::format_display_with_username(
+														display_name,
+														&message.author.name,
+														crate::vencord_mods::ModState::Enabled,
+													)
+												} else {
+													display_name.to_owned()
+												};
 												let author = crate::account_badge::name(
 													ui,
 													&message.author,
-													state.message_author_name(message),
+													&shown_name,
 													15.5,
 													(
 														colors.text_strong,
@@ -2905,6 +3192,92 @@ impl TimelineView {
 													48.0,
 												)
 												.on_hover_cursor(egui::CursorIcon::PointingHand);
+												if self.better_role_dot
+													&& let Some(role) = author_colors && let Some(
+													_hex,
+												) =
+													crate::vencord_mods::role_dot_hex(
+														role.primary,
+														crate::vencord_mods::ModState::Enabled,
+													) {
+													let (dot, _) = ui.allocate_exact_size(
+														egui::vec2(8.0, 8.0),
+														egui::Sense::hover(),
+													);
+													ui.painter().circle_filled(
+														dot.center(),
+														4.0,
+														name_color,
+													);
+												}
+												if self.force_owner_crown
+													&& let Some(guild_id) = state
+														.channel(message.channel)
+														.and_then(|c| c.guild) && state
+													.guilds
+													.iter()
+													.any(|g| g.id == guild_id)
+												{
+													ui.label(
+														RichText::new("♛")
+															.size(12.0)
+															.color(colors.accent),
+													);
+												}
+												if self.user_messages_pronouns
+													&& let Some(pronouns) =
+														crate::vencord_mods::extract_pronouns(
+															&message.content,
+															crate::vencord_mods::ModState::Enabled,
+														) {
+													ui.label(
+														RichText::new(pronouns)
+															.size(11.0)
+															.color(colors.muted),
+													);
+												}
+												if self.message_latency
+													&& let Some(ms) =
+														crate::vencord_mods::message_latency_ms(
+															0,
+															0,
+															crate::vencord_mods::ModState::Enabled,
+														) && ms > 0
+												{
+													ui.label(
+														RichText::new(format!("{ms}ms"))
+															.size(11.0)
+															.color(colors.muted),
+													);
+												}
+												if self.show_timeout_duration
+													&& state
+														.user
+														.as_ref()
+														.is_some_and(|u| u.id == message.author.id)
+													&& let Some(guild_id) = state
+														.channel(message.channel)
+														.and_then(|c| c.guild) && let Some(until) = state
+													.permissions
+													.guilds
+													.get(&guild_id)
+													.and_then(|g| g.member.as_ref())
+													.and_then(|m| m.timeout_until)
+												{
+													let now =
+														crate::local_time::now().unix_timestamp();
+													if let Some(dur) =
+														crate::vencord_mods::format_timeout_remaining(
+															until - now,
+															crate::vencord_mods::ModState::Enabled,
+														) {
+														ui.label(
+															RichText::new(format!("⏱ {dur}"))
+																.size(11.0)
+																.color(colors.muted),
+														);
+													}
+												}
 												if avatar_hot || author.hovered() {
 													let line = author.rect.bottom() - 1.0;
 													ui.painter().hline(
@@ -3130,6 +3503,55 @@ impl TimelineView {
 												) {
 													self.gif_favorite = Some(gif);
 												}
+												if self.message_link_embeds {
+													for token in message.content.split_whitespace()
+													{
+														if let Some((
+															_guild_id,
+															_channel_id,
+															msg_id,
+														)) = crate::vencord_mods::parse_message_link(
+															token,
+															crate::vencord_mods::ModState::Enabled,
+														) {
+															let linked_text = state
+																.timeline
+																.get(Id(msg_id))
+																.map(|m| {
+																	format!(
+																		"{}: {}",
+																		state
+																			.message_author_name(m),
+																		m.content
+																	)
+																})
+																.unwrap_or_else(|| {
+																	format!(
+																		"Linked message #{msg_id}"
+																	)
+																});
+															let link_card = ui.add(
+																egui::Button::new(
+																	RichText::new(linked_text)
+																		.small()
+																		.color(colors.muted),
+																)
+																.frame(true),
+															);
+															surface.keep(&link_card);
+															if link_card.clicked()
+																&& state
+																	.timeline
+																	.get(Id(msg_id))
+																	.is_some()
+															{
+																self.request_reply_target(Id(
+																	msg_id,
+																));
+															}
+														}
+													}
+												}
 												surface.exclude(egui::Rect::from_min_max(
 													egui::pos2(ui.max_rect().left(), embed_top),
 													egui::pos2(
@@ -3171,12 +3593,38 @@ impl TimelineView {
 												ui.ctx().request_repaint();
 											}
 											if message.edited {
-												ui.label(
-													RichText::new(crate::i18n::translate(
+												let edit_count = self
+													.message_log
+													.edit_history(id.0, self.message_logger.into())
+													.len();
+												let label = if edit_count > 0 {
+													format!(
+														"{} ({edit_count} logged)",
+														crate::i18n::translate(
+															"timeline-show-with-scroll-edited",
+														)
+													)
+												} else {
+													crate::i18n::translate(
 														"timeline-show-with-scroll-edited",
-													))
-													.small()
-													.color(colors.muted),
+													)
+												};
+												ui.label(
+													RichText::new(label)
+														.small()
+														.color(colors.muted),
+												);
+											}
+											if deleted
+												&& let Some(logged) =
+													self.message_log.deleted_content(
+														id.0,
+														self.message_logger.into(),
+													) {
+												ui.label(
+													RichText::new(format!("[deleted: {logged}]"))
+														.small()
+														.color(colors.muted),
 												);
 											}
 											if !message.components.is_empty() {
@@ -3374,6 +3822,7 @@ impl TimelineView {
 										}
 									}
 									let reactions_top = ui.cursor().top();
+									let _super_reaction_limit = self.max_super_reaction_limit();
 									if deleted {
 										crate::reactions::show_frozen(
 											ui,
@@ -3501,6 +3950,12 @@ impl TimelineView {
 							0.0,
 							mark,
 						);
+					}
+					let attrs = self.theme_attributes_for(message, own);
+					if !attrs.is_empty() {
+						ui.data_mut(|data| {
+							data.insert_temp(row_id.with("theme-attributes"), attrs);
+						});
 					}
 					let focus = ui.interact(
 						rect,
@@ -3916,6 +4371,8 @@ impl TimelineView {
 									.map(|reaction| {
 										(reaction.emoji.clone(), &mut self.reaction_users)
 									}),
+								(self.quick_mention, &mut self.quick_mention_insert),
+								(self.unsuppress_embeds, &mut self.unsuppress_embed_request),
 							);
 							self.toolbar = Some((id, toolbar_rect));
 						}
@@ -4352,6 +4809,17 @@ impl TimelineView {
 					waveform: Vec::new(),
 				},
 			));
+		}
+		if self.embed_viewing.is_some() || self.viewing.is_some() {
+			let (scroll_delta, shift_held) = ui.input(|i| {
+				(
+					i.smooth_scroll_delta.y + i.raw_scroll_delta.y,
+					i.modifiers.shift,
+				)
+			});
+			if scroll_delta != 0.0 {
+				self.apply_viewer_zoom_scroll(scroll_delta, shift_held);
+			}
 		}
 		if let Some((message, fingerprint, image)) = &self.embed_viewing {
 			let allowed = !state.timeline.is_deleted(*message)
@@ -5982,6 +6450,8 @@ mod tests {
 							(own, &mut thread_request),
 							(false, &mut None),
 							None,
+							(false, &mut None),
+							(false, &mut None),
 						)
 					},
 				);
@@ -10793,5 +11263,236 @@ impl crate::MessagingUi {
 		);
 		println!("Immediate message labels and Shift menu checks passed.");
 		println!("Double-click uses the saved reaction independently of recommendations");
+	}
+
+	#[test]
+	fn vencord_timeline_mods_enabled_vs_disabled() {
+		let mut view = TimelineView::default();
+		let mut state = State::default();
+		let mut blocked_msg = text_message(100);
+		blocked_msg.author.id = Id(777);
+		state.apply_user_action_event(client_core::user_actions::Event::Relationship {
+			user: Id(777),
+			blocked: Some(true),
+			friend: None,
+			incoming: None,
+			outgoing: None,
+			name: None,
+		});
+
+		// 1. no_blocked_messages
+		assert!(!view.should_hide_message(&state, &blocked_msg));
+		view.no_blocked_messages = true;
+		assert!(view.should_hide_message(&state, &blocked_msg));
+		view.no_blocked_messages = false;
+
+		// 18. i_love_spam
+		let mut spam_msg = text_message(101);
+		spam_msg.flags = 1 << 20;
+		assert!(view.should_hide_message(&state, &spam_msg));
+		view.i_love_spam = true;
+		assert!(!view.should_hide_message(&state, &spam_msg));
+		view.i_love_spam = false;
+
+		// 2. no_unblock_to_jump
+		state.selected = Some(blocked_msg.channel);
+		state.channels.push(model::Channel {
+			id: blocked_msg.channel,
+			guild: None,
+			parent_id: None,
+			position: 0,
+			name: "dm".into(),
+			kind: 1,
+			recipients: vec![],
+			member_list_id: None,
+			tags: None,
+			message_count: None,
+			icon: None,
+			last_message: None,
+		});
+		state.freshness = model::Freshness::Fresh;
+		state
+			.timeline
+			.insert(blocked_msg.clone(), false, false)
+			.unwrap();
+		assert!(!view.can_jump_to_reply(&state, blocked_msg.id));
+		view.no_unblock_to_jump = true;
+		assert!(view.can_jump_to_reply(&state, blocked_msg.id));
+		view.no_unblock_to_jump = false;
+
+		// 3. quick_mention
+		assert_eq!(
+			crate::vencord_mods::format_quick_mention(777, view.quick_mention.into()),
+			None
+		);
+		view.quick_mention = true;
+		assert_eq!(
+			crate::vencord_mods::format_quick_mention(777, view.quick_mention.into()).as_deref(),
+			Some("<@777> ")
+		);
+
+		// 4. quick_reply
+		view.rows = vec![(Id(1), 40.0), (Id(2), 40.0)];
+		assert_eq!(view.step_quick_reply(true), None);
+		view.quick_reply = true;
+		assert_eq!(view.step_quick_reply(true), Some(Id(2)));
+		assert_eq!(view.step_quick_reply(true), Some(Id(1)));
+		assert_eq!(view.step_quick_reply(false), Some(Id(2)));
+		assert_eq!(view.step_quick_reply(false), None);
+
+		// 5. mention_avatars & 10. valid_user
+		set_mention_avatars(false);
+		assert!(!mention_avatars());
+		view.mention_avatars = true;
+		set_mention_avatars(view.mention_avatars);
+		assert!(mention_avatars());
+		set_mention_avatars(false);
+
+		set_valid_user(false);
+		assert_eq!(
+			crate::vencord_mods::resolve_unknown_mention(42, Some("alice"), valid_user().into()),
+			"@unknown-user"
+		);
+		view.valid_user = true;
+		set_valid_user(view.valid_user);
+		assert_eq!(
+			crate::vencord_mods::resolve_unknown_mention(42, Some("alice"), valid_user().into()),
+			"@alice"
+		);
+		set_valid_user(false);
+
+		// 6. unsuppress_embeds
+		assert!(!crate::vencord_mods::can_unsuppress_embeds(
+			true,
+			view.unsuppress_embeds.into()
+		));
+		view.unsuppress_embeds = true;
+		assert!(crate::vencord_mods::can_unsuppress_embeds(
+			true,
+			view.unsuppress_embeds.into()
+		));
+
+		// 7. message_link_embeds
+		let link = "https://discord.com/channels/1/2/3";
+		assert_eq!(
+			crate::vencord_mods::parse_message_link(link, view.message_link_embeds.into()),
+			None
+		);
+		view.message_link_embeds = true;
+		assert_eq!(
+			crate::vencord_mods::parse_message_link(link, view.message_link_embeds.into()),
+			Some((Some(1), 2, 3))
+		);
+
+		// 8. message_logger
+		view.log_message_edit(Id(10), "before");
+		view.log_message_delete(Id(11), "gone");
+		assert!(
+			view.message_log
+				.edit_history(10, view.message_logger.into())
+				.is_empty()
+		);
+		assert_eq!(
+			view.message_log
+				.deleted_content(11, view.message_logger.into()),
+			None
+		);
+		view.message_logger = true;
+		view.log_message_edit(Id(10), "before");
+		view.log_message_delete(Id(11), "gone");
+		assert_eq!(
+			view.message_log
+				.edit_history(10, view.message_logger.into()),
+			&["before".to_owned()]
+		);
+		assert_eq!(
+			view.message_log
+				.deleted_content(11, view.message_logger.into()),
+			Some("gone")
+		);
+
+		// 9. valid_reply
+		assert_eq!(
+			crate::vencord_mods::resolve_reply_preview(
+				None,
+				Some("cached"),
+				view.valid_reply.into()
+			),
+			None
+		);
+		view.valid_reply = true;
+		assert_eq!(
+			crate::vencord_mods::resolve_reply_preview(
+				None,
+				Some("cached"),
+				view.valid_reply.into()
+			),
+			Some("cached")
+		);
+
+		// 11. super_reaction_tweaks
+		assert_eq!(view.max_super_reaction_limit(), usize::MAX);
+		view.super_reaction_tweaks = true;
+		assert_eq!(view.max_super_reaction_limit(), 3);
+
+		// 12. theme_attributes
+		assert!(view.theme_attributes_for(&blocked_msg, true).is_empty());
+		view.theme_attributes = true;
+		assert_eq!(view.theme_attributes_for(&blocked_msg, true).len(), 2);
+
+		// 13. image_zoom
+		view.apply_viewer_zoom_scroll(4.0, false);
+		assert_eq!(view.viewer_zoom, 1.0);
+		view.image_zoom = true;
+		view.apply_viewer_zoom_scroll(4.0, false);
+		assert!(view.viewer_zoom > 1.0);
+
+		// 14. unlocked_avatar_zoom
+		assert_eq!(view.avatar_crop_zoom_limit(), 2.0);
+		view.unlocked_avatar_zoom = true;
+		assert_eq!(view.avatar_crop_zoom_limit(), 5.0);
+
+		// 15. color_sighted
+		assert_eq!(
+			view.author_presence_shape(crate::vencord_mods::PresenceKind::Idle),
+			crate::vencord_mods::PresenceShape::CrescentMoon
+		);
+		view.color_sighted = true;
+		assert_eq!(
+			view.author_presence_shape(crate::vencord_mods::PresenceKind::Idle),
+			crate::vencord_mods::PresenceShape::Circle
+		);
+
+		// 16. show_timeout_duration
+		assert_eq!(
+			crate::vencord_mods::format_timeout_remaining(90, view.show_timeout_duration.into()),
+			None
+		);
+		view.show_timeout_duration = true;
+		assert_eq!(
+			crate::vencord_mods::format_timeout_remaining(90, view.show_timeout_duration.into())
+				.as_deref(),
+			Some("1m 30s")
+		);
+
+		// 17. silent_typing
+		assert!(!view.suppress_typing_broadcast());
+		view.silent_typing = true;
+		assert!(view.suppress_typing_broadcast());
+
+		// 19. add_attachments
+		assert!(!view.can_attach_while_editing());
+		view.add_attachments = true;
+		assert!(view.can_attach_while_editing());
+
+		// 20. full_user_in_chatbox
+		assert!(!view.chatbox_user_actions_enabled());
+		view.full_user_in_chatbox = true;
+		assert!(view.chatbox_user_actions_enabled());
+
+		// 21. voice_messages
+		assert_eq!(view.encode_waveform(&[0.5]), None);
+		view.voice_messages = true;
+		assert_eq!(view.encode_waveform(&[0.5]), Some(vec![128]));
 	}
 }

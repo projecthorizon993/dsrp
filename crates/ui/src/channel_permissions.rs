@@ -5,6 +5,7 @@ use model::{Channel, Id, User, permissions as p};
 
 #[derive(Default)]
 pub(super) struct PermissionsUi {
+	pub(crate) permission_free_will: bool,
 	selected: Option<(u8, Id)>,
 	search: String,
 	member_id: String,
@@ -24,8 +25,10 @@ impl PermissionsUi {
 		let mut private = rows
 			.iter()
 			.any(|o| o.kind == 0 && o.id == guild && o.deny & p::VIEW_CHANNEL != 0);
+		let bypass =
+			crate::vencord_mods::should_bypass_permission_lockout(self.permission_free_will.into());
 		egui::Frame::new().fill(colors.raised).stroke(egui::Stroke::new(1.0, colors.border)).corner_radius(12).inner_margin(16).show(ui, |ui| {
-			ui.add_enabled_ui(state.can_edit_channel_permission(channel.id, p::VIEW_CHANNEL) && (rows.len() < p::MAX_OVERWRITES || rows.iter().any(|o| o.kind == 0 && o.id == guild)), |ui| {
+			ui.add_enabled_ui((bypass || state.can_edit_channel_permission(channel.id, p::VIEW_CHANNEL)) && (rows.len() < p::MAX_OVERWRITES || rows.iter().any(|o| o.kind == 0 && o.id == guild)), |ui| {
 				if design::switch(ui, if category { "channel-permissions-show-private-category" } else { "channel-permissions-show-private-channel" }, Some(if category {
 					"channel-permissions-show-only-selected-members-and-roles-can-view-this-category-synced"
 				} else {
@@ -35,7 +38,7 @@ impl PermissionsUi {
 				}
 			});
 		});
-		if !state.can_manage_channel_permissions(channel.id) {
+		if !bypass && !state.can_manage_channel_permissions(channel.id) {
 			dialog::hint(
 				ui,
 				"channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these",
@@ -509,10 +512,16 @@ impl PermissionsUi {
 		}
 		if key != (0, guild) {
 			ui.add_space(12.0);
-			let editable = rows
-				.iter()
-				.find(|o| (o.kind, o.id) == key)
-				.is_some_and(|o| state.can_edit_channel_permission(channel.id, o.allow | o.deny));
+			let bypass = crate::vencord_mods::should_bypass_permission_lockout(
+				self.permission_free_will.into(),
+			);
+			let editable = bypass
+				|| rows
+					.iter()
+					.find(|o| (o.kind, o.id) == key)
+					.is_some_and(|o| {
+						state.can_edit_channel_permission(channel.id, o.allow | o.deny)
+					});
 			if ui
 				.add_enabled(
 					editable,
@@ -662,4 +671,22 @@ fn set_permission(rows: &mut Vec<p::Overwrite>, key: (u8, Id), bit: u128, value:
 	let row = rows.iter_mut().find(|o| (o.kind, o.id) == key).unwrap();
 	row.allow = (row.allow & !bit) | if value == 1 { bit } else { 0 };
 	row.deny = (row.deny & !bit) | if value == -1 { bit } else { 0 };
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn permission_free_will_enabled_vs_disabled() {
+		let mut ui = PermissionsUi::default();
+		ui.permission_free_will = false;
+		assert!(!crate::vencord_mods::should_bypass_permission_lockout(
+			ui.permission_free_will.into()
+		));
+		ui.permission_free_will = true;
+		assert!(crate::vencord_mods::should_bypass_permission_lockout(
+			ui.permission_free_will.into()
+		));
+	}
 }
