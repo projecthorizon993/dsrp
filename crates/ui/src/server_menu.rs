@@ -712,9 +712,10 @@ mod tests {
 	fn server_info_and_show_hidden_things_enabled_vs_disabled() {
 		let state = test_support::demo_state();
 		let guild_id = state.guilds[0].id;
-		let mut menu = ServerMenu::default();
-
-		menu.server_info = false;
+		let mut menu = ServerMenu {
+			server_info: false,
+			..Default::default()
+		};
 		assert_eq!(menu.server_info_summary(&state, guild_id), None);
 		menu.server_info = true;
 		let info = menu

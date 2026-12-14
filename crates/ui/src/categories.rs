@@ -2398,10 +2398,10 @@ mod tests {
 
 	#[test]
 	fn pin_dms_and_keep_current_channel_enabled_vs_disabled() {
-		let mut ui = MessagingUi::default();
-
-		// pin_dms
-		ui.pin_dms = false;
+		let mut ui = MessagingUi {
+			pin_dms: false,
+			..Default::default()
+		};
 		ui.toggle_pin_dm(Id(101));
 		assert!(ui.pinned_dm_ids().is_empty());
 		ui.pin_dms = true;

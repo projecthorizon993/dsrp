@@ -3905,7 +3905,7 @@ fn composer_mods_friend_invites_and_spotify_share_and_preview_message() {
 	let mut commands = Vec::new();
 	view.submit_composer(&mut state, &ctx, &mut commands);
 	assert!(commands.is_empty());
-	assert!(state.drafts.get(&Id(10)).is_none());
+	assert!(!state.drafts.contains_key(&Id(10)));
 
 	state.drafts.insert(
 		Id(10),

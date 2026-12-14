@@ -2508,11 +2508,11 @@ mod tests {
 
 	#[test]
 	fn replace_google_search_and_full_search_context_enabled_vs_disabled() {
-		let mut view = SearchUi::default();
-		view.search_engine = crate::vencord_mods::SearchEngine::DuckDuckGo;
-
-		// replace_google_search
-		view.replace_google_search = false;
+		let mut view = SearchUi {
+			search_engine: crate::vencord_mods::SearchEngine::DuckDuckGo,
+			replace_google_search: false,
+			..Default::default()
+		};
 		assert!(
 			view.web_search_url("rust")
 				.starts_with("https://www.google.com/search?q=")

@@ -803,8 +803,10 @@ mod tests {
 
 	#[test]
 	fn pause_invites_forever_enabled_vs_disabled() {
-		let mut ui = InvitesUi::default();
-		ui.pause_invites_forever = false;
+		let mut ui = InvitesUi {
+			pause_invites_forever: false,
+			..Default::default()
+		};
 		assert!(!ui.indefinite_pause_supported());
 		ui.pause_invites_forever = true;
 		assert!(ui.indefinite_pause_supported());

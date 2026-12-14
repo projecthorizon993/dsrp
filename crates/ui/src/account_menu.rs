@@ -1317,10 +1317,11 @@ mod tests {
 	#[test]
 	fn account_panel_server_profile_enabled_vs_disabled() {
 		let state = test_support::demo_state();
-		let mut view = MessagingUi::default();
-		view.guild = Some(state.guilds[0].id);
-
-		view.account_panel_server_profile = false;
+		let mut view = MessagingUi {
+			guild: Some(state.guilds[0].id),
+			account_panel_server_profile: false,
+			..Default::default()
+		};
 		assert_eq!(view.account_panel_server_profile_guild(&state), None);
 
 		view.account_panel_server_profile = true;

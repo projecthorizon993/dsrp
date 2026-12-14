@@ -679,8 +679,10 @@ mod tests {
 
 	#[test]
 	fn permission_free_will_enabled_vs_disabled() {
-		let mut ui = PermissionsUi::default();
-		ui.permission_free_will = false;
+		let mut ui = PermissionsUi {
+			permission_free_will: false,
+			..Default::default()
+		};
 		assert!(!crate::vencord_mods::should_bypass_permission_lockout(
 			ui.permission_free_will.into()
 		));
