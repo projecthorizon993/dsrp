@@ -710,7 +710,7 @@ mod tests {
 
 	#[test]
 	fn server_info_and_show_hidden_things_enabled_vs_disabled() {
-		let state = crate::test_support::demo_state();
+		let state = test_support::demo_state();
 		let guild_id = state.guilds[0].id;
 		let mut menu = ServerMenu::default();
 

@@ -1316,7 +1316,7 @@ mod tests {
 
 	#[test]
 	fn account_panel_server_profile_enabled_vs_disabled() {
-		let state = crate::test_support::demo_state();
+		let state = test_support::demo_state();
 		let mut view = MessagingUi::default();
 		view.guild = Some(state.guilds[0].id);
 

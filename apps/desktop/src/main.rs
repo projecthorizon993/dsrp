@@ -5751,7 +5751,7 @@ impl eframe::App for Desktop {
 						];
 						let quote = ui::vencord_mods::select_loading_quote(
 							QUOTES,
-							self.frame_metrics.reflows,
+							self.frame_metrics.reflows.0 as usize,
 							default_quote.as_str(),
 							self.messaging.loading_quotes.into(),
 						);

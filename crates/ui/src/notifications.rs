@@ -879,33 +879,33 @@ mod tests {
 			assert!(cache.sync(&state));
 			assert_eq!(cache.direct.len(), 15);
 		}
+	}
 
-		#[test]
-		fn notification_vencord_mods_respect_enabled_and_disabled_states() {
-			let mut disabled = MessagingUi::default();
-			assert!(disabled.should_alert_dm(42));
-			assert!(disabled.should_alert_dm(42));
-			assert_eq!(disabled.onboarding_delay_ms(1_500), 1_500);
-			let prev: std::collections::BTreeSet<u64> = [1, 2, 3].into_iter().collect();
-			let curr: std::collections::BTreeSet<u64> = [1, 3].into_iter().collect();
-			assert!(
-				disabled
-					.detect_removed_relationships(&prev, &curr)
-					.is_empty()
-			);
+	#[test]
+	fn notification_vencord_mods_respect_enabled_and_disabled_states() {
+		let mut disabled = MessagingUi::default();
+		assert!(disabled.should_alert_dm(42));
+		assert!(disabled.should_alert_dm(42));
+		assert_eq!(disabled.onboarding_delay_ms(1_500), 1_500);
+		let prev: std::collections::BTreeSet<u64> = [1, 2, 3].into_iter().collect();
+		let curr: std::collections::BTreeSet<u64> = [1, 3].into_iter().collect();
+		assert!(
+			disabled
+				.detect_removed_relationships(&prev, &curr)
+				.is_empty()
+		);
 
-			let mut enabled = MessagingUi {
-				one_ping_per_dm: true,
-				relationship_notifier: true,
-				no_onboarding_delay: true,
-				..Default::default()
-			};
-			assert!(enabled.should_alert_dm(42));
-			assert!(!enabled.should_alert_dm(42));
-			enabled.mark_dm_read(42);
-			assert!(enabled.should_alert_dm(42));
-			assert_eq!(enabled.onboarding_delay_ms(1_500), 0);
-			assert_eq!(enabled.detect_removed_relationships(&prev, &curr), vec![2]);
-		}
+		let mut enabled = MessagingUi {
+			one_ping_per_dm: true,
+			relationship_notifier: true,
+			no_onboarding_delay: true,
+			..Default::default()
+		};
+		assert!(enabled.should_alert_dm(42));
+		assert!(!enabled.should_alert_dm(42));
+		enabled.mark_dm_read(42);
+		assert!(enabled.should_alert_dm(42));
+		assert_eq!(enabled.onboarding_delay_ms(1_500), 0);
+		assert_eq!(enabled.detect_removed_relationships(&prev, &curr), vec![2]);
 	}
 }

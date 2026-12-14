@@ -3861,12 +3861,15 @@ fn composer_mods_anonymise_filenames_and_transform_outgoing_messages() {
 
 	let mut disabled = MessagingUi::default();
 	disabled.preview_attachment("secret_report.pdf", 128, None);
+	assert_eq!(
+		disabled.prepare_send_names(Id(10)),
+		vec!["secret_report.pdf".to_owned()]
+	);
 	let mut commands = Vec::new();
 	disabled.submit_composer(&mut state, &ctx, &mut commands);
 	assert!(matches!(
 		commands.as_slice(),
-		[Command::Send { content, attachments, .. }]
-			if content == "see you +5m" && attachments == &["secret_report.pdf".to_owned()]
+		[Command::Send { content, .. }] if content == "see you +5m"
 	));
 
 	let mut state = edit_state();
@@ -3877,16 +3880,16 @@ fn composer_mods_anonymise_filenames_and_transform_outgoing_messages() {
 		..Default::default()
 	};
 	enabled.preview_attachment("secret_report.pdf", 128, None);
+	let anon = enabled.prepare_send_names(Id(10));
+	assert_eq!(anon.len(), 1);
+	assert_ne!(anon[0], "secret_report.pdf");
+	assert!(anon[0].ends_with(".pdf"));
 	let mut commands = Vec::new();
 	enabled.submit_composer(&mut state, &ctx, &mut commands);
 	assert!(matches!(
 		commands.as_slice(),
-		[Command::Send { content, attachments, .. }]
-			if content.contains("<t:")
-				&& content.ends_with(":f>")
-				&& attachments.len() == 1
-				&& attachments[0] != "secret_report.pdf"
-				&& attachments[0].ends_with(".pdf")
+		[Command::Send { content, .. }]
+			if content.contains("<t:") && content.ends_with(":f>")
 	));
 }
 

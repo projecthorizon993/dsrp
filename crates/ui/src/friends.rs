@@ -1347,7 +1347,7 @@ mod tests {
 
 	#[test]
 	fn sort_friend_requests_and_implicit_relationships_enabled_vs_disabled() {
-		let mut state = crate::test_support::demo_state();
+		let mut state = test_support::demo_state();
 		let mut ui = MessagingUi::default();
 
 		// sort_friend_requests enabled vs disabled
