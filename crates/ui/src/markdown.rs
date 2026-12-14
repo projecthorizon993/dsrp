@@ -1931,7 +1931,8 @@ impl Formatted {
 				&raw_label,
 				crate::vencord_mods::ModState::Enabled,
 			)
-			.unwrap_or(raw_label)
+			.unwrap_or(&raw_label)
+			.to_owned()
 		} else {
 			raw_label
 		};

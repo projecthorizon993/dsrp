@@ -3606,11 +3606,10 @@ impl MessagingUi {
 				&& new_content_valid
 				&& !oversized
 		};
+		let preview_draft = state.drafts.get(&channel).map_or("", String::as_str);
 		if !editing_here
-			&& vencord_mods::should_show_message_preview(
-				composer_content,
-				self.preview_message.into(),
-			) {
+			&& vencord_mods::should_show_message_preview(preview_draft, self.preview_message.into())
+		{
 			design::glass_frame(ui, colors.raised, egui::Margin::symmetric(10, 6))
 				.corner_radius(6)
 				.show(ui, |ui| {
@@ -3621,11 +3620,7 @@ impl MessagingUi {
 								.strong()
 								.color(colors.muted),
 						);
-						ui.label(
-							RichText::new(composer_content)
-								.size(13.0)
-								.color(colors.text),
-						);
+						ui.label(RichText::new(preview_draft).size(13.0).color(colors.text));
 					});
 				});
 			ui.add_space(4.0);
@@ -5122,7 +5117,12 @@ impl MessagingUi {
 						self.timeline.download.no_mosaic = self.no_mosaic;
 						self.timeline.download.blur_nsfw = self.blur_nsfw;
 						self.timeline.download.nsfw_channel =
-							state.channel(channel).is_some_and(|c| c.nsfw);
+							state.channel(channel).is_some_and(|c| {
+								c.name.to_ascii_lowercase().contains("nsfw")
+									|| c.topic
+										.as_deref()
+										.is_some_and(|t| t.to_ascii_lowercase().contains("nsfw"))
+							});
 						self.timeline.download.image_link = self.image_link;
 						self.timeline.download.reverse_image_search = self.reverse_image_search;
 						self.timeline.download.copy_file_contents = self.copy_file_contents;
