@@ -2042,7 +2042,7 @@ pub(crate) fn debug_activity_panel(state: &State) {
 		let labels: Vec<_> = output
 			.shapes
 			.iter()
-			.filter_map(|shape| match shape {
+			.filter_map(|shape| match &shape.shape {
 				egui::Shape::Text(text) => Some(text.galley.text()),
 				_ => None,
 			})
@@ -4222,7 +4222,7 @@ mod tests {
 			});
 			let mut painted = String::new();
 			for shape in &output.shapes {
-				text(shape, &mut painted);
+				text(&shape.shape, &mut painted);
 			}
 			assert!(painted.contains(&state.guilds[0].name));
 			assert!(!painted.contains("unknown-channel"));
@@ -4271,7 +4271,7 @@ mod tests {
 			);
 		});
 		for shape in &output.shapes {
-			text(shape, &mut painted);
+			text(&shape.shape, &mut painted);
 		}
 		output.drop_without_applying_deltas();
 		assert!(!painted.contains("private text"));
@@ -4401,7 +4401,7 @@ mod tests {
 		);
 	}
 	fn text(shape: &egui::Shape, output: &mut String) {
-		match shape {
+		match &shape.shape {
 			egui::Shape::Text(s) => output.push_str(&s.galley.job.text),
 			egui::Shape::Vec(items) => {
 				for shape in items {
@@ -4469,7 +4469,7 @@ mod tests {
 							);
 						});
 						for shape in &output.shapes {
-							text(shape, &mut painted);
+							text(&shape.shape, &mut painted);
 						}
 						output.drop_without_applying_deltas();
 					}
@@ -4671,7 +4671,7 @@ mod tests {
 				);
 			});
 			for shape in &output.shapes {
-				text(shape, &mut painted);
+				text(&shape.shape, &mut painted);
 			}
 			assert!(output.platform_output.commands.is_empty());
 			output.drop_without_applying_deltas();
@@ -4798,7 +4798,7 @@ mod tests {
 				);
 			});
 			for shape in &output.shapes {
-				text(shape, &mut painted);
+				text(&shape.shape, &mut painted);
 			}
 			output.drop_without_applying_deltas();
 		}
@@ -5043,13 +5043,20 @@ mod tests {
 				},
 			]
 		};
-		fn shape_labels(shapes: &[egui::Shape], out: &mut Vec<String>) {
+		fn shape_labels(shapes: &[egui::epaint::ClippedShape], out: &mut Vec<String>) {
 			for shape in shapes {
-				match shape {
-					egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
-					egui::Shape::Vec(items) => shape_labels(items, out),
-					_ => {}
+				shape_text(&shape.shape, out);
+			}
+		}
+		fn shape_text(shape: &egui::Shape, out: &mut Vec<String>) {
+			match shape {
+				egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+				egui::Shape::Vec(items) => {
+					for item in items {
+						shape_text(item, out);
+					}
 				}
+				_ => {}
 			}
 		}
 		let labels = |output: &egui::FullOutput| {
@@ -5062,7 +5069,7 @@ mod tests {
 		let chip = first
 			.shapes
 			.iter()
-			.find_map(|shape| match shape {
+			.find_map(|shape| match &shape.shape {
 				egui::Shape::Text(text) if text.galley.text() == "Icon Role" => {
 					Some(text.pos + text.galley.rect.center().to_vec2())
 				}
@@ -5086,7 +5093,7 @@ mod tests {
 		let action = menu
 			.shapes
 			.iter()
-			.find_map(|shape| match shape {
+			.find_map(|shape| match &shape.shape {
 				egui::Shape::Text(text) if text.galley.text() == "Copy Role Icon URL" => {
 					Some(text.pos + text.galley.rect.center().to_vec2())
 				}

@@ -468,7 +468,7 @@ mod tests {
 	use egui::{Event, Pos2, Rect};
 
 	fn labels(shape: &egui::Shape, text: &mut Vec<(String, Rect)>) {
-		match shape {
+		match &shape.shape {
 			egui::Shape::Text(t) => text.push((
 				t.galley.job.text.clone(),
 				t.galley.rect.translate(t.pos.to_vec2()),
@@ -817,7 +817,7 @@ mod tests {
 		let info_pos = menu_output
 			.shapes
 			.iter()
-			.find_map(|shape| match shape {
+			.find_map(|shape| match &shape.shape {
 				egui::Shape::Text(text) if text.galley.text() == "Copy Server Info" => {
 					Some(text.pos + text.galley.rect.center().to_vec2())
 				}
@@ -827,7 +827,7 @@ mod tests {
 		let icon_pos = menu_output
 			.shapes
 			.iter()
-			.find_map(|shape| match shape {
+			.find_map(|shape| match &shape.shape {
 				egui::Shape::Text(text) if text.galley.text() == "Copy Guild Icon URL" => {
 					Some(text.pos + text.galley.rect.center().to_vec2())
 				}

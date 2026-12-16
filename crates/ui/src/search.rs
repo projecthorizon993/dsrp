@@ -2528,7 +2528,7 @@ mod tests {
 		let text = output
 			.shapes
 			.iter()
-			.filter_map(|shape| match shape {
+			.filter_map(|shape| match &shape.shape {
 				egui::Shape::Text(text) => Some(text.galley.text()),
 				_ => None,
 			})
@@ -2641,7 +2641,7 @@ mod tests {
 		let menu_text: Vec<_> = menu
 			.shapes
 			.iter()
-			.filter_map(|shape| match shape {
+			.filter_map(|shape| match &shape.shape {
 				egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
 				_ => None,
 			})
@@ -2662,7 +2662,7 @@ mod tests {
 		let action = menu
 			.shapes
 			.iter()
-			.find_map(|shape| match shape {
+			.find_map(|shape| match &shape.shape {
 				egui::Shape::Text(text) if text.galley.text() == label => {
 					Some(text.pos + text.galley.rect.center().to_vec2())
 				}
