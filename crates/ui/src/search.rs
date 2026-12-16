@@ -1477,7 +1477,7 @@ impl SearchUi {
 				let mut search_reply = None;
 				let web_url =
 					(!hit.excerpt.trim().is_empty()).then(|| self.web_search_url(&hit.excerpt));
-				let popup = egui::Popup::context_menu(&response)
+				let popup = egui::Popup::context_menu(response)
 					.id(egui::Id::unique(("search-result-menu", hit.id)))
 					.at_pointer_fixed();
 				crate::timeline::message_actions_with(
