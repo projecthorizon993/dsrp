@@ -468,7 +468,7 @@ mod tests {
 	use egui::{Event, Pos2, Rect};
 
 	fn labels(shape: &egui::Shape, text: &mut Vec<(String, Rect)>) {
-		match &shape.shape {
+		match shape {
 			egui::Shape::Text(t) => text.push((
 				t.galley.job.text.clone(),
 				t.galley.rect.translate(t.pos.to_vec2()),
@@ -768,8 +768,8 @@ mod tests {
 		let state = test_support::demo_state();
 		let guild = state.guilds[0].id;
 		let mut menu = ServerMenu::default();
-		let mut frame = |menu: &mut ServerMenu, events| {
-			let output = ctx.run_ui(
+		let frame = |menu: &mut ServerMenu, events| {
+			let mut output = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
 						egui::Pos2::ZERO,

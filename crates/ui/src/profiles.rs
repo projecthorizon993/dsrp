@@ -4401,7 +4401,7 @@ mod tests {
 		);
 	}
 	fn text(shape: &egui::Shape, output: &mut String) {
-		match &shape.shape {
+		match shape {
 			egui::Shape::Text(s) => output.push_str(&s.galley.job.text),
 			egui::Shape::Vec(items) => {
 				for shape in items {
@@ -5001,8 +5001,7 @@ mod tests {
 			pronouns: String::new(),
 			joined_at: None,
 		};
-		let mut better_role_context = false;
-		let mut frame = |events| {
+		let frame = |events, better_role_context| {
 			let mut output = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
@@ -5064,8 +5063,8 @@ mod tests {
 			shape_labels(&output.shapes, &mut out);
 			out
 		};
-		frame(vec![]).drop_without_applying_deltas();
-		let first = frame(vec![]);
+		frame(vec![], false).drop_without_applying_deltas();
+		let first = frame(vec![], false);
 		let chip = first
 			.shapes
 			.iter()
@@ -5077,8 +5076,8 @@ mod tests {
 			})
 			.expect("role chip rendered");
 		first.drop_without_applying_deltas();
-		frame(click(chip, egui::PointerButton::Secondary)).drop_without_applying_deltas();
-		let menu = frame(vec![]);
+		frame(click(chip, egui::PointerButton::Secondary), false).drop_without_applying_deltas();
+		let menu = frame(vec![], false);
 		assert!(
 			labels(&menu)
 				.iter()
@@ -5086,10 +5085,9 @@ mod tests {
 			"disabled better role context still had a role action"
 		);
 		menu.drop_without_applying_deltas();
-		better_role_context = true;
-		frame(vec![]).drop_without_applying_deltas();
-		frame(click(chip, egui::PointerButton::Secondary)).drop_without_applying_deltas();
-		let menu = frame(vec![]);
+		frame(vec![], true).drop_without_applying_deltas();
+		frame(click(chip, egui::PointerButton::Secondary), true).drop_without_applying_deltas();
+		let menu = frame(vec![], true);
 		let action = menu
 			.shapes
 			.iter()
@@ -5101,7 +5099,7 @@ mod tests {
 			})
 			.expect("enabled role context menu");
 		menu.drop_without_applying_deltas();
-		let copied = frame(click(action, egui::PointerButton::Primary));
+		let copied = frame(click(action, egui::PointerButton::Primary), true);
 		let expected = "https://cdn.discordapp.com/role-icons/101/abcdef0123456789abcdef0123456789.png?size=256";
 		assert!(
 			copied
