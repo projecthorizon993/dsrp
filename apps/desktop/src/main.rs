@@ -1561,7 +1561,6 @@ impl Desktop {
 		}
 		let startup = startup::Startup::new(&cc.egui_ctx, &runtime, &mut messaging, demo);
 		startup_timings.record("startup");
-		startup_timings.report_once(messaging.startup_timings);
 		// `--demo-update`: a pending release without any network check. The system title bar
 		// comes with it, since that is when the sidebar prompt stands in for the title strip.
 		#[cfg(feature = "demo")]
@@ -5170,6 +5169,10 @@ impl eframe::App for Desktop {
 			}
 		};
 		self.frame_metrics.begin(ctx, search_focused);
+		// Startup ends at the first painted frame, so the timing phase is recorded from the
+		// frame loop and the run log gets exactly one line for the whole session.
+		self.startup_timings.first_frame();
+		self.startup_timings.report_once(self.messaging.startup_timings);
 		self.startup.sync(
 			ctx,
 			&self.runtime,

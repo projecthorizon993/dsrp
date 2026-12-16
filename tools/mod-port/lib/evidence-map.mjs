@@ -14,15 +14,109 @@ const TRUTHY = new Set(['true', '1', 'yes']);
 /// Stopping at the first `#[cfg(test)]` is wrong here: `lib.rs` declares several test modules
 /// near the top, before production code. This removes each cfg(test) module declaration or block
 /// and keeps everything else.
+///
+/// Brace counting has to ignore comments, string and char literals: a test body full of
+/// `format!("{name}")` braces would otherwise close its module early and leave test-only symbols
+/// standing as if they were production evidence.
 export function productionSource(root, file) {
 	if (SKIP_TEST_FILES.test(file)) return '';
 	const lines = readFileSync(join(root, file), 'utf8').split('\n');
-	const skip = new Array(lines.length).fill(false);
+	const code = lines.map(() => '');
+	let mode = 'code';
+	let rawHashes = 0;
+	let blockDepth = 0;
+	for (let index = 0; index < lines.length; index += 1) {
+		const line = lines[index];
+		let out = '';
+		let position = 0;
+		while (position < line.length) {
+			const two = line.slice(position, position + 2);
+			if (mode === 'line') {
+				mode = 'code';
+				break;
+			}
+			if (mode === 'block') {
+				if (two === '*/') {
+					blockDepth -= 1;
+					position += 2;
+					if (blockDepth === 0) mode = 'code';
+					continue;
+				}
+				if (two === '/*') {
+					blockDepth += 1;
+					position += 2;
+					continue;
+				}
+				position += 1;
+				continue;
+			}
+			if (mode === 'string') {
+				if (line[position] === '\\') {
+					position += 2;
+					continue;
+				}
+				if (line[position] === '"') mode = 'code';
+				position += 1;
+				continue;
+			}
+			if (mode === 'char') {
+				if (line[position] === '\\') {
+					position += 2;
+					continue;
+				}
+				if (line[position] === '\'') mode = 'code';
+				position += 1;
+				continue;
+			}
+			if (mode === 'raw') {
+				const end = line.indexOf('"'.padEnd(rawHashes + 1, '#'), position);
+				if (end < 0) {
+					position = line.length;
+					continue;
+				}
+				mode = 'code';
+				position = end + rawHashes + 1;
+				continue;
+			}
+			if (two === '//') {
+				mode = 'line';
+				position = line.length;
+				continue;
+			}
+			if (two === '/*') {
+				mode = 'block';
+				blockDepth = 1;
+				position += 2;
+				continue;
+			}
+			if (line[position] === '"') {
+				mode = 'string';
+				position += 1;
+				continue;
+			}
+			if (line[position] === '\'') {
+				mode = 'char';
+				position += 1;
+				continue;
+			}
+			const raw = /^r(#+)"/.exec(line.slice(position));
+			if (raw && !/[A-Za-z_]/.test(line[position - 1] ?? ' ')) {
+				mode = 'raw';
+				rawHashes = raw[1].length;
+				position += raw[0].length;
+				continue;
+			}
+			out += line[position];
+			position += 1;
+		}
+		code[index] = out;
+		if (mode === 'line') mode = 'code';
+	}
 	const endOfBlock = (start) => {
 		let depth = 0;
 		let started = false;
 		for (let index = start; index < lines.length; index += 1) {
-			for (const char of lines[index]) {
+			for (const char of code[index]) {
 				if (char === '{') {
 					depth += 1;
 					started = true;
@@ -34,20 +128,19 @@ export function productionSource(root, file) {
 		}
 		return lines.length - 1;
 	};
+	const skip = new Array(lines.length).fill(false);
 	for (let index = 0; index < lines.length; index += 1) {
-		if (lines[index].trim() !== '#[cfg(test)]') continue;
+		if (code[index].trim() !== '#[cfg(test)]') continue;
 		let next = index + 1;
 		while (next < lines.length && lines[next].trim() === '') next += 1;
 		if (next >= lines.length || !lines[next].trim().startsWith('mod')) continue;
-		let brace = -1;
 		let end = next;
 		for (let scan = next; scan < lines.length; scan += 1) {
-			brace = lines[scan].indexOf('{');
-			if (brace >= 0) {
+			if (code[scan].includes('{')) {
 				end = endOfBlock(scan);
 				break;
 			}
-			if (lines[scan].includes(';')) {
+			if (code[scan].includes(';')) {
 				end = scan;
 				break;
 			}
