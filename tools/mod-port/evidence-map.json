@@ -446,6 +446,20 @@
     },
     "betterSessions": {
       "setting": "BetterSessions",
+      "production": [
+        {
+          "file": "crates/ui/src/settings.rs",
+          "symbol": "account_page"
+        },
+        {
+          "file": "crates/ui/src/settings.rs",
+          "symbol": "register_session"
+        },
+        {
+          "file": "crates/ui/src/settings.rs",
+          "symbol": "session_label"
+        }
+      ],
       "tests": [
         {
           "file": "crates/ui/src/settings.rs",
