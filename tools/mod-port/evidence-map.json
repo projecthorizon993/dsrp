@@ -1,0 +1,199 @@
+{
+  "version": 1,
+  "entries": {
+    "alwaysTrust": {
+      "setting": "AlwaysTrust",
+      "production": [
+        { "file": "crates/ui/src/markdown.rs", "symbol": "confirm_external_link_with_native" },
+        { "file": "crates/ui/src/lib.rs", "symbol": "external_link_confirmation_required" }
+      ],
+      "tests": [
+        { "file": "crates/ui/src/composer_tests.rs", "symbol": "external_link_mods_use_real_timeline_and_profile_confirmation_sinks" }
+      ]
+    },
+    "betterRoleContext": {
+      "setting": "BetterRoleContext",
+      "production": [
+        { "file": "crates/ui/src/profiles.rs", "symbol": "role_chips" },
+        { "file": "crates/ui/src/vencord_mods.rs", "symbol": "role_context_info" }
+      ],
+      "tests": [
+        { "file": "crates/ui/src/profiles.rs", "symbol": "better_role_context_menu_copies_color_and_icon_url_from_real_state" }
+      ]
+    },
+    "betterSettings": {
+      "setting": "BetterSettings",
+      "production": [
+        { "file": "crates/ui/src/settings.rs", "symbol": "better_settings" }
+      ],
+      "tests": [
+        { "file": "crates/ui/src/settings.rs", "symbol": "better_settings_controls_rendered_page_fade_opacity" }
+      ]
+    },
+    "betterUploadButton": {
+      "setting": "BetterUploadButton",
+      "production": [
+        { "file": "crates/ui/src/lib.rs", "symbol": "upload_button_action" }
+      ],
+      "tests": [
+        { "file": "crates/ui/src/composer_tests.rs", "symbol": "better_upload_button_drives_real_attach_request_and_menu_sinks" }
+      ]
+    },
+    "biggerStreamPreview": {
+      "setting": "BiggerStreamPreview",
+      "production": [
+        { "file": "crates/ui/src/voice.rs", "symbol": "stream_preview_metrics" }
+      ],
+      "tests": [
+        { "file": "crates/ui/src/voice.rs", "symbol": "bigger_stream_preview_changes_real_popup_dimensions_and_clamps_viewport" }
+      ]
+    },
+    "clearURLs": {
+      "setting": "ClearUrls",
+      "production": [
+        { "file": "crates/ui/src/lib.rs", "symbol": "clear_urls" },
+        { "file": "crates/ui/src/vencord_mods.rs", "symbol": "clear_urls" }
+      ],
+      "tests": [
+        { "file": "crates/ui/src/composer_tests.rs", "symbol": "clear_urls_changes_the_final_send_command_only_when_enabled" }
+      ]
+    },
+    "fullSearchContext": {
+      "setting": "FullSearchContext",
+      "production": [
+        { "file": "crates/ui/src/search.rs", "symbol": "message_actions_with" },
+        { "file": "crates/ui/src/timeline.rs", "symbol": "message_actions_with" }
+      ],
+      "tests": [
+        { "file": "crates/ui/src/search.rs", "symbol": "replace_google_search_and_full_search_context_enabled_vs_disabled" }
+      ]
+    },
+    "keepCurrentChannel": {
+      "setting": "KeepCurrentChannel",
+      "production": [
+        { "file": "crates/ui/src/categories.rs", "symbol": "restore_last_channel" }
+      ],
+      "tests": [
+        { "file": "crates/ui/src/categories.rs", "symbol": "pin_dms_and_keep_current_channel_enabled_vs_disabled" }
+      ]
+    },
+    "messageClickActions": {
+      "setting": "MessageClickActions",
+      "production": [
+        { "file": "crates/ui/src/timeline.rs", "symbol": "message_click_actions" }
+      ],
+      "tests": [
+        { "file": "crates/ui/src/timeline.rs", "symbol": "message_click_actions_use_edit_reply_paths_after_the_reading_preference" }
+      ]
+    },
+    "moreQuickReactions": {
+      "setting": "MoreQuickReactions",
+      "production": [
+        { "file": "crates/ui/src/lib.rs", "symbol": "quick_reaction_limit" }
+      ],
+      "tests": [
+        { "file": "crates/ui/src/timeline.rs", "symbol": "more_quick_reactions_render_real_buttons_without_changing_disabled_layout" }
+      ]
+    },
+    "noPendingCount": {
+      "setting": "NoPendingCount",
+      "production": [
+        { "file": "crates/ui/src/notifications.rs", "symbol": "no_pending_count" }
+      ],
+      "tests": [
+        { "file": "crates/ui/src/notifications.rs", "symbol": "no_pending_count_changes_the_real_home_badge_and_accessible_label" }
+      ]
+    },
+    "noSystemBadge.discordDesktop": {
+      "setting": "NoSystemBadge",
+      "production": [
+        { "file": "apps/desktop/src/notification_runtime.rs", "symbol": "effective_system_badge_count" },
+        { "file": "crates/ui/src/vencord_mods.rs", "symbol": "effective_system_badge_count" }
+      ],
+      "tests": [
+        { "file": "apps/desktop/src/notification_runtime.rs", "symbol": "system_badge_preference_recounts_immediately_with_recent_check" }
+      ]
+    },
+    "onePingPerDM": {
+      "setting": "OnePingPerDm",
+      "production": [
+        { "file": "crates/ui/src/notifications.rs", "symbol": "should_alert" },
+        { "file": "apps/desktop/src/notification_runtime.rs", "symbol": "should_alert" }
+      ],
+      "tests": [
+        { "file": "apps/desktop/src/notification_runtime.rs", "symbol": "runtime_vencord_mods_respect_enabled_and_disabled_states" }
+      ]
+    },
+    "openInApp": {
+      "setting": "OpenInApp",
+      "production": [
+        { "file": "crates/ui/src/markdown.rs", "symbol": "confirm_external_link_with_native" },
+        { "file": "crates/ui/src/vencord_mods.rs", "symbol": "rewrite_open_in_app" }
+      ],
+      "tests": [
+        { "file": "crates/ui/src/composer_tests.rs", "symbol": "open_in_app_emits_native_urls_and_leaves_other_links_for_confirmation" }
+      ]
+    },
+    "secretRingTone": {
+      "setting": "SecretRingTone",
+      "production": [
+        { "file": "apps/desktop/src/notification_runtime.rs", "symbol": "incoming_ring" },
+        { "file": "apps/desktop/src/notification_sounds.rs", "symbol": "Sound::SecretIncomingRing" }
+      ],
+      "tests": [
+        { "file": "apps/desktop/src/notification_runtime.rs", "symbol": "runtime_vencord_mods_respect_enabled_and_disabled_states" },
+        { "file": "apps/desktop/src/notification_sounds.rs", "symbol": "secret_ringtone_variants_decode_within_their_bounded_limits" }
+      ],
+      "options": [
+        { "field": "secret_ring_tone_only_snow" }
+      ]
+    },
+    "serverInfo": {
+      "setting": "ServerInfo",
+      "production": [
+        { "file": "crates/ui/src/server_menu.rs", "symbol": "info_item" }
+      ],
+      "tests": [
+        { "file": "crates/ui/src/server_menu.rs", "symbol": "server_info_and_view_icons_copy_real_summary_and_url" }
+      ]
+    },
+    "showAllMessageButtons": {
+      "setting": "ShowAllMessageButtons",
+      "production": [
+        { "file": "crates/ui/src/timeline.rs", "symbol": "show_all_message_buttons" }
+      ],
+      "tests": [
+        { "file": "crates/ui/src/timeline.rs", "symbol": "show_all_message_buttons_renders_direct_actions_without_hover_or_shift" }
+      ]
+    },
+    "startupTimings": {
+      "setting": "StartupTimings",
+      "production": [
+        { "file": "apps/desktop/src/startup_timings.rs", "symbol": "report_once" }
+      ],
+      "tests": [
+        { "file": "apps/desktop/src/startup_timings.rs", "symbol": "startup_timings_report_once_and_respect_disabled_state" }
+      ]
+    },
+    "vcDoubleClick": {
+      "setting": "VcDoubleClick",
+      "production": [
+        { "file": "crates/ui/src/voice.rs", "symbol": "vc_double_click" }
+      ],
+      "tests": [
+        { "file": "crates/ui/src/voice.rs", "symbol": "vc_double_click_gates_the_real_join_command_only_when_enabled" }
+      ]
+    },
+    "viewIcons": {
+      "setting": "ViewIcons",
+      "production": [
+        { "file": "crates/ui/src/server_menu.rs", "symbol": "icon_item" },
+        { "file": "crates/ui/src/profiles.rs", "symbol": "avatar_cdn_url" }
+      ],
+      "tests": [
+        { "file": "crates/ui/src/server_menu.rs", "symbol": "server_info_and_view_icons_copy_real_summary_and_url" },
+        { "file": "crates/ui/src/profiles.rs", "symbol": "profile_vencord_mods_enabled_vs_disabled" }
+      ]
+    }
+  }
+}

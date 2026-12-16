@@ -6,6 +6,7 @@
 // instead agree with itself and pass, so these pin the shapes it has to handle.
 import assert from 'node:assert/strict';
 import { mentions, segments, fieldMatches, words } from './lib/evidence.mjs';
+import { productionSource } from './lib/evidence-map.mjs';
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -73,6 +74,19 @@ test('the catalog parser reads settings from the real file', async () => {
 	for (const expected of ['Native', 'NativeOptIn', 'Partial', 'Unsupported']) {
 		assert.ok(ports.has(expected), `no entry uses Port::${expected}`);
 	}
+});
+
+test('production source drops cfg(test) modules and test files only', () => {
+	const root = process.cwd();
+	const settings = productionSource(root, 'crates/ui/src/settings.rs');
+	assert(settings.includes('fn built_in_mods'), 'production settings body must stay');
+	assert(!settings.includes('mod tests'), 'cfg(test) module must be dropped');
+
+	const lib = productionSource(root, 'crates/ui/src/lib.rs');
+	assert(lib.includes('pub struct MessagingUi'), 'production UI struct must stay');
+	assert(!lib.includes('mod composer_tests'), 'test module declarations must be dropped');
+
+	assert.equal(productionSource(root, 'crates/ui/src/composer_tests.rs'), '');
 });
 
 let failed = 0;
