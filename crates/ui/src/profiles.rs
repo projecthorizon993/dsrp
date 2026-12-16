@@ -2042,7 +2042,7 @@ pub(crate) fn debug_activity_panel(state: &State) {
 		let labels: Vec<_> = output
 			.shapes
 			.iter()
-			.filter_map(|shape| match &shape.shape {
+			.filter_map(|shape| match shape {
 				egui::Shape::Text(text) => Some(text.galley.text()),
 				_ => None,
 			})
@@ -4222,7 +4222,7 @@ mod tests {
 			});
 			let mut painted = String::new();
 			for shape in &output.shapes {
-				text(&shape.shape, &mut painted);
+				text(shape, &mut painted);
 			}
 			assert!(painted.contains(&state.guilds[0].name));
 			assert!(!painted.contains("unknown-channel"));
@@ -4271,7 +4271,7 @@ mod tests {
 			);
 		});
 		for shape in &output.shapes {
-			text(&shape.shape, &mut painted);
+			text(shape, &mut painted);
 		}
 		output.drop_without_applying_deltas();
 		assert!(!painted.contains("private text"));
@@ -4469,7 +4469,7 @@ mod tests {
 							);
 						});
 						for shape in &output.shapes {
-							text(&shape.shape, &mut painted);
+							text(shape, &mut painted);
 						}
 						output.drop_without_applying_deltas();
 					}
@@ -4671,7 +4671,7 @@ mod tests {
 				);
 			});
 			for shape in &output.shapes {
-				text(&shape.shape, &mut painted);
+				text(shape, &mut painted);
 			}
 			assert!(output.platform_output.commands.is_empty());
 			output.drop_without_applying_deltas();
@@ -4798,7 +4798,7 @@ mod tests {
 				);
 			});
 			for shape in &output.shapes {
-				text(&shape.shape, &mut painted);
+				text(shape, &mut painted);
 			}
 			output.drop_without_applying_deltas();
 		}
@@ -4944,7 +4944,17 @@ mod tests {
 		design::apply(&ctx);
 		let mut state = test_support::demo_state();
 		let icon = "abcdef0123456789abcdef0123456789".to_owned();
-		let guild = state.permissions.guilds.entry(model::Id(10)).or_default();
+		let guild =
+			state
+				.permissions
+				.guilds
+				.entry(model::Id(10))
+				.or_insert(model::permissions::Guild {
+					id: model::Id(10),
+					owner: None,
+					roles: None,
+					member: None,
+				});
 		guild.roles = Some(vec![]);
 		guild
 			.roles
@@ -4993,7 +5003,7 @@ mod tests {
 		};
 		let mut better_role_context = false;
 		let mut frame = |events| {
-			let output = ctx.run_ui(
+			let mut output = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
 						egui::Pos2::ZERO,
@@ -5033,17 +5043,18 @@ mod tests {
 				},
 			]
 		};
-		let text = |shape: &egui::Shape, out: &mut Vec<String>| match &shape.shape {
-			egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
-			egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| text(s, out)),
-			_ => {}
-		};
+		fn shape_labels(shapes: &[egui::Shape], out: &mut Vec<String>) {
+			for shape in shapes {
+				match shape {
+					egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+					egui::Shape::Vec(items) => shape_labels(items, out),
+					_ => {}
+				}
+			}
+		}
 		let labels = |output: &egui::FullOutput| {
 			let mut out = vec![];
-			output
-				.shapes
-				.iter()
-				.for_each(|shape| text(&shape.shape, &mut out));
+			shape_labels(&output.shapes, &mut out);
 			out
 		};
 		frame(vec![]).drop_without_applying_deltas();
@@ -5051,7 +5062,7 @@ mod tests {
 		let chip = first
 			.shapes
 			.iter()
-			.find_map(|shape| match &shape.shape {
+			.find_map(|shape| match shape {
 				egui::Shape::Text(text) if text.galley.text() == "Icon Role" => {
 					Some(text.pos + text.galley.rect.center().to_vec2())
 				}
@@ -5075,7 +5086,7 @@ mod tests {
 		let action = menu
 			.shapes
 			.iter()
-			.find_map(|shape| match &shape.shape {
+			.find_map(|shape| match shape {
 				egui::Shape::Text(text) if text.galley.text() == "Copy Role Icon URL" => {
 					Some(text.pos + text.galley.rect.center().to_vec2())
 				}

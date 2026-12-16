@@ -2528,7 +2528,7 @@ mod tests {
 		let text = output
 			.shapes
 			.iter()
-			.filter_map(|shape| match &shape.shape {
+			.filter_map(|shape| match shape {
 				egui::Shape::Text(text) => Some(text.galley.text()),
 				_ => None,
 			})
@@ -2585,7 +2585,7 @@ mod tests {
 		};
 		let mut target = None;
 		let mut frame = |view: &mut SearchUi, events| {
-			let output = ctx.run_ui(
+			let mut output = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
 						egui::Pos2::ZERO,
@@ -2641,7 +2641,7 @@ mod tests {
 		let menu_text: Vec<_> = menu
 			.shapes
 			.iter()
-			.filter_map(|shape| match &shape.shape {
+			.filter_map(|shape| match shape {
 				egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
 				_ => None,
 			})
@@ -2662,7 +2662,7 @@ mod tests {
 		let action = menu
 			.shapes
 			.iter()
-			.find_map(|shape| match &shape.shape {
+			.find_map(|shape| match shape {
 				egui::Shape::Text(text) if text.galley.text() == label => {
 					Some(text.pos + text.galley.rect.center().to_vec2())
 				}
