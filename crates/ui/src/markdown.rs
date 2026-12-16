@@ -6032,7 +6032,6 @@ mod tests {
 			set_fix_codeblock_gap(fix);
 			let ctx = egui::Context::default();
 			let mut painted = egui::Rect::NOTHING;
-			let formatted = Formatted::parse("```rs\nfn main() {}\n```");
 			let _ = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
@@ -6044,7 +6043,6 @@ mod tests {
 				|ui| {
 					let mut surface = crate::select::Surface::new(ui, "codeblock-gap-check");
 					painted = Formatted::show_code_block(
-						&formatted,
 						ui,
 						&block,
 						0,
