@@ -161,6 +161,7 @@ impl Settings {
 			relationship_notifier: ui.relationship_notifier,
 			review_db: ui.review_db,
 			secret_ring_tone: ui.secret_ring_tone,
+			secret_ring_tone_only_snow: ui.secret_ring_tone_only_snow,
 			server_info: ui.server_info,
 			server_list_indicators: ui.server_list_indicators,
 			shiki_codeblocks: ui.shiki_codeblocks,
@@ -333,6 +334,7 @@ impl Settings {
 		ui.relationship_notifier = value.relationship_notifier;
 		ui.review_db = value.review_db;
 		ui.secret_ring_tone = value.secret_ring_tone;
+		ui.secret_ring_tone_only_snow = value.secret_ring_tone_only_snow;
 		ui.server_info = value.server_info;
 		ui.server_list_indicators = value.server_list_indicators;
 		ui.shiki_codeblocks = value.shiki_codeblocks;

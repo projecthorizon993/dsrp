@@ -54,6 +54,7 @@ mod sign_in;
 mod slash_demo;
 mod spotify;
 mod startup;
+mod startup_timings;
 mod sticker_upload;
 mod toggle_setting;
 mod tray_window;
@@ -816,6 +817,7 @@ struct Desktop {
 	monitor_geometry: Option<(Option<egui::Rect>, Option<f32>, Option<egui::Vec2>)>,
 	monitor_period: Option<Duration>,
 	frame_metrics: FrameMetrics,
+	startup_timings: startup_timings::StartupTimings,
 	#[cfg(feature = "demo")]
 	rendering_demo: Option<rendering_demo::RenderingDemo>,
 	avatars: Option<avatars::AvatarWorker>,
@@ -1252,6 +1254,7 @@ impl Desktop {
 		transparency_available: bool,
 		preferences: Result<local_store::AppPreferences, local_store::StoreError>,
 	) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+		let mut startup_timings = startup_timings::StartupTimings::new();
 		ui::fonts::install(&cc.egui_ctx);
 		ui::emoji::install(&cc.egui_ctx)?;
 		ui::icons::install(&cc.egui_ctx);
@@ -1266,6 +1269,7 @@ impl Desktop {
 			}
 		}
 		ui::design::apply(&cc.egui_ctx);
+		startup_timings.record("context");
 		cc.egui_ctx.set_theme(
 			if demo && std::env::args().any(|arg| arg == "--demo-light") {
 				egui::ThemePreference::Light
@@ -1279,11 +1283,13 @@ impl Desktop {
 			.build()?;
 		let mut store = (!demo).then(|| credentials::Store::start(cc.egui_ctx.clone()));
 		let cache = (!demo).then(|| cache::Cache::start(cc.egui_ctx.clone()));
+		startup_timings.record("workers");
 		#[cfg(all(debug_assertions, feature = "demo"))]
 		if demo && std::env::args().any(|arg| arg == "--demo-voice-messages") {
 			audio::debug_voice_message_check();
 		}
 		let mut state = State::default();
+		startup_timings.record("state");
 		#[cfg(feature = "demo")]
 		if demo {
 			state = {
@@ -1551,6 +1557,8 @@ impl Desktop {
 			messaging.gpu_adapter = gpu::describe(&render_state.adapter.get_info());
 		}
 		let startup = startup::Startup::new(&cc.egui_ctx, &runtime, &mut messaging, demo);
+		startup_timings.record("startup");
+		startup_timings.report_once(messaging.startup_timings);
 		// `--demo-update`: a pending release without any network check. The system title bar
 		// comes with it, since that is when the sidebar prompt stands in for the title strip.
 		#[cfg(feature = "demo")]
@@ -2085,6 +2093,7 @@ impl Desktop {
 			monitor_geometry: None,
 			monitor_period: None,
 			frame_metrics: FrameMetrics::new(frame_sample),
+			startup_timings,
 			#[cfg(feature = "demo")]
 			rendering_demo: (demo && std::env::args().any(|arg| arg == "--demo-rendering"))
 				.then(rendering_demo::RenderingDemo::default),
@@ -6494,10 +6503,6 @@ fn should_filter_console_line(line: &str, enabled: bool) -> bool {
 	ui::vencord_mods::should_suppress_log_line(line, enabled.into())
 }
 
-fn startup_timings_summary(phases: &[(&str, u64)], enabled: bool) -> Option<String> {
-	ui::vencord_mods::summarize_startup_timings(phases, enabled.into())
-}
-
 #[cfg(test)]
 mod vencord_desktop_tests {
 	use super::*;
@@ -6562,12 +6567,6 @@ mod vencord_desktop_tests {
 
 		assert!(!should_filter_console_line("[GatewaySocket] hello", false));
 		assert!(should_filter_console_line("[GatewaySocket] hello", true));
-
-		assert_eq!(startup_timings_summary(&[("boot", 120)], false), None);
-		assert_eq!(
-			startup_timings_summary(&[("boot", 120)], true).as_deref(),
-			Some("Startup total: 120 ms (1 phases)")
-		);
 
 		assert_eq!(
 			ui::vencord_mods::select_loading_quote(&["Custom"], 0, "Default", false.into()),

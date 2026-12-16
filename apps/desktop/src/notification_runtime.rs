@@ -202,7 +202,7 @@ impl Runtime {
 			.outgoing_ring()
 			.filter(|_| live && options.allows(Sound::OutgoingRing));
 		let ringing = incoming
-			.map(|id| (id, Sound::IncomingRing))
+			.map(|id| (id, self.incoming_ring(ui)))
 			.or_else(|| outgoing.map(|id| (id, Sound::OutgoingRing)));
 		if let Some(cue) = self.ring_cue(ringing, Instant::now()) {
 			sound = Some(cue);
@@ -240,6 +240,19 @@ impl Runtime {
 	#[must_use]
 	pub fn use_secret_ringtone(&self, ui: &ui::MessagingUi, is_special_event: bool) -> bool {
 		ui::vencord_mods::should_use_secret_ringtone(is_special_event, ui.secret_ring_tone.into())
+	}
+
+	/// Secret ringtone variant selected for an incoming call; normal when disabled.
+	#[must_use]
+	pub fn incoming_ring(&self, ui: &ui::MessagingUi) -> Sound {
+		if !self.use_secret_ringtone(ui, false) {
+			return Sound::IncomingRing;
+		}
+		if ui.secret_ring_tone_only_snow {
+			Sound::SecretIncomingRingSnow
+		} else {
+			Sound::SecretIncomingRing
+		}
 	}
 }
 
@@ -389,14 +402,20 @@ mod tests {
 			None
 		);
 
-		let enabled = ui::MessagingUi {
-			secret_ring_tone: true,
-			one_ping_per_dm: true,
-			xs_overlay: true,
-			..Default::default()
-		};
+		let mut enabled = ui::MessagingUi::default();
+		enabled.secret_ring_tone = true;
+		enabled.secret_ring_tone_only_snow = true;
+		enabled.one_ping_per_dm = true;
+		enabled.xs_overlay = true;
 		assert!(runtime.use_secret_ringtone(&enabled, false));
 		assert!(!runtime.use_secret_ringtone(&enabled, true));
+		assert_eq!(runtime.incoming_ring(&disabled), Sound::IncomingRing);
+		assert_eq!(
+			runtime.incoming_ring(&enabled),
+			Sound::SecretIncomingRingSnow
+		);
+		enabled.secret_ring_tone_only_snow = false;
+		assert_eq!(runtime.incoming_ring(&enabled), Sound::SecretIncomingRing);
 		assert!(
 			runtime
 				.dm_pings

@@ -1457,6 +1457,16 @@ impl MessagingUi {
 						None => continue,
 					};
 					design::switch(ui, plugin.name, Some(description), label);
+					if plugin.id == "secretRingTone" {
+						design::switch(
+							ui,
+							"Only play the Snow Halation ringtone",
+							Some(
+								"When Secret Ring Tone is on, play the Snow Halation theme instead of the beat variant.",
+							),
+							&mut self.secret_ring_tone_only_snow,
+						);
+					}
 				}
 			});
 		}

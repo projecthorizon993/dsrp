@@ -1,0 +1,98 @@
+//! Bounded startup phase timings for the `startupTimings` mod.
+//!
+//! The desktop host owns process startup, so this records real phase durations and
+//! emits one diagnostic line through the client's existing run-log sink.
+use std::time::Instant;
+
+use crate::ui;
+
+#[derive(Debug)]
+pub struct StartupTimings {
+	started: Instant,
+	last: Instant,
+	phases: Vec<(&'static str, u64)>,
+	reported: bool,
+}
+
+impl StartupTimings {
+	/// Starts timing from the first observable desktop construction phase.
+	#[must_use]
+	pub fn new() -> Self {
+		let now = Instant::now();
+		Self {
+			started: now,
+			last: now,
+			phases: Vec::new(),
+			reported: false,
+		}
+	}
+
+	/// Records the duration since the previous startup phase.
+	pub fn record(&mut self, phase: &'static str) {
+		let now = Instant::now();
+		let duration = u64::try_from(now.duration_since(self.last).as_millis()).unwrap_or(u64::MAX);
+		self.last = now;
+		self.phases.push((phase, duration));
+	}
+
+	/// Formats a summary when at least one phase was recorded.
+	#[must_use]
+	pub fn summary(&self) -> Option<String> {
+		if self.phases.is_empty() {
+			return None;
+		}
+		ui::vencord_mods::summarize_startup_timings(
+			&self.phases,
+			ui::vencord_mods::ModState::Enabled,
+		)
+	}
+
+	/// Writes one summary line to the run log and returns it. Later calls are no-ops.
+	pub fn report_once(&mut self, enabled: bool) -> Option<String> {
+		if self.reported {
+			return None;
+		}
+		let summary = enabled.then(|| self.summary()).flatten()?;
+		client_core::runlog::record("startup", &summary);
+		self.reported = true;
+		Some(summary)
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn startup_timings_report_once_and_respect_disabled_state() {
+		let directory =
+			std::env::temp_dir().join(format!("dsrp-startup-timings-{}", std::process::id()));
+		let _ = std::fs::remove_dir_all(&directory);
+		client_core::runlog::use_directory(Some(directory.clone()));
+
+		let mut disabled = StartupTimings::new();
+		disabled.record("state");
+		disabled.record("ui");
+		assert!(disabled.summary().is_some());
+		assert_eq!(disabled.report_once(false), None);
+		assert!(!disabled.reported);
+
+		let mut enabled = StartupTimings::new();
+		enabled.record("fonts");
+		enabled.record("runtime");
+		enabled.record("desktop");
+		let summary = enabled
+			.report_once(true)
+			.expect("enabled startup timings report once");
+		assert!(summary.starts_with("Startup total: "), "{summary}");
+		assert_eq!(enabled.report_once(true), None);
+
+		let log = std::fs::read_to_string(directory.join("dsrp-run.log"))
+			.expect("run log written to the configured directory");
+		assert!(log.contains("startup\t"), "{log}");
+		assert!(log.contains(&summary), "{log}");
+
+		let _ = std::fs::remove_dir_all(&directory);
+		client_core::runlog::use_directory(None);
+	}
+}

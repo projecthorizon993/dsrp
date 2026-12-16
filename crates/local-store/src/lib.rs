@@ -203,6 +203,8 @@ pub struct AppPreferences {
 	pub relationship_notifier: bool,
 	pub review_db: bool,
 	pub secret_ring_tone: bool,
+	/// `secretRingTone` option: use the Snow Halation secret ringtone.
+	pub secret_ring_tone_only_snow: bool,
 	pub server_info: bool,
 	pub server_list_indicators: bool,
 	pub shiki_codeblocks: bool,
@@ -338,6 +340,7 @@ impl Default for AppPreferences {
 			relationship_notifier: false,
 			review_db: false,
 			secret_ring_tone: false,
+			secret_ring_tone_only_snow: false,
 			server_info: false,
 			server_list_indicators: false,
 			shiki_codeblocks: false,

@@ -619,6 +619,8 @@ pub struct MessagingUi {
 	pub relationship_notifier: bool,
 	pub review_db: bool,
 	pub secret_ring_tone: bool,
+	/// `secretRingTone` option: choose the Snow Halation secret ringtone instead of Beat.
+	pub secret_ring_tone_only_snow: bool,
 	pub server_info: bool,
 	pub server_list_indicators: bool,
 	pub shiki_codeblocks: bool,
