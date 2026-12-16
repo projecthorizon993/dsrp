@@ -6043,7 +6043,8 @@ mod tests {
 				},
 				|ui| {
 					let mut surface = crate::select::Surface::new(ui, "codeblock-gap-check");
-					painted = formatted.show_code_block(
+					painted = Formatted::show_code_block(
+						&formatted,
 						ui,
 						&block,
 						0,
