@@ -29,8 +29,9 @@ fn target() -> &'static RwLock<Option<PathBuf>> {
 }
 
 /// Whether noisy gateway and tooling chatter is kept out of the log (`consoleJanitor`).
+static JANITOR: AtomicBool = AtomicBool::new(false);
+
 fn janitor() -> &'static AtomicBool {
-	static JANITOR: OnceLock<AtomicBool> = OnceLock::new(AtomicBool::new(false));
 	&JANITOR
 }
 
