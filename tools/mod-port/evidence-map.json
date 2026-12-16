@@ -1710,6 +1710,179 @@
           "symbol": "pronouns_crown_roledot_names_friends_3y3_enabled_vs_disabled"
         }
       ]
+    },
+    "consoleJanitor": {
+      "setting": "ConsoleJanitor",
+      "production": [
+        {
+          "file": "crates/client-core/src/runlog.rs",
+          "symbol": "record"
+        },
+        {
+          "file": "crates/client-core/src/runlog.rs",
+          "symbol": "is_noise_line"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/client-core/src/runlog.rs",
+          "symbol": "console_janitor_keeps_noise_out_of_the_real_log"
+        }
+      ]
+    },
+    "fixCodeblockGap": {
+      "setting": "FixCodeblockGap",
+      "production": [
+        {
+          "file": "crates/ui/src/markdown.rs",
+          "symbol": "show_code_block"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/markdown.rs",
+          "symbol": "codeblock_language_and_gap_follow_the_preference"
+        }
+      ]
+    },
+    "shikiCodeblocks.desktop": {
+      "setting": "ShikiCodeblocks",
+      "production": [
+        {
+          "file": "crates/ui/src/markdown.rs",
+          "symbol": "show_code_block"
+        },
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "normalize_codeblock_lang"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/markdown.rs",
+          "symbol": "codeblock_language_and_gap_follow_the_preference"
+        }
+      ]
+    },
+    "fixSpotifyEmbeds.desktop": {
+      "setting": "FixSpotifyEmbeds",
+      "production": [
+        {
+          "file": "crates/ui/src/embeds.rs",
+          "symbol": "show"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "batch3_account_sessions_theme_and_media_enabled_vs_disabled"
+        }
+      ]
+    },
+    "fixYoutubeEmbeds.desktop": {
+      "setting": "FixYoutubeEmbeds",
+      "production": [
+        {
+          "file": "crates/ui/src/embeds.rs",
+          "symbol": "show"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "batch3_account_sessions_theme_and_media_enabled_vs_disabled"
+        }
+      ]
+    },
+    "youtubeAdblock.desktop": {
+      "setting": "YoutubeAdblock",
+      "production": [
+        {
+          "file": "crates/ui/src/embeds.rs",
+          "symbol": "show"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "batch3_account_sessions_theme_and_media_enabled_vs_disabled"
+        }
+      ]
+    },
+    "oneko": {
+      "setting": "Oneko",
+      "production": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "step_oneko"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "batch3_remaining_mods_enabled_vs_disabled"
+        }
+      ]
+    },
+    "betterRoleDot": {
+      "setting": "BetterRoleDot",
+      "production": [
+        {
+          "file": "crates/ui/src/timeline.rs",
+          "symbol": "show_with_scroll"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "pronouns_crown_roledot_names_friends_3y3_enabled_vs_disabled"
+        }
+      ]
+    },
+    "showMeYourName": {
+      "setting": "ShowMeYourName",
+      "production": [
+        {
+          "file": "crates/ui/src/timeline.rs",
+          "symbol": "show_with_scroll"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "pronouns_crown_roledot_names_friends_3y3_enabled_vs_disabled"
+        }
+      ]
+    },
+    "copyFileContents": {
+      "setting": "CopyFileContents",
+      "production": [
+        {
+          "file": "crates/ui/src/attachments.rs",
+          "symbol": "file_card"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "text_files_and_voice_waveforms_enabled_vs_disabled"
+        }
+      ]
+    },
+    "voiceDownload": {
+      "setting": "VoiceDownload",
+      "production": [
+        {
+          "file": "crates/ui/src/attachments.rs",
+          "symbol": "show_subset"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "text_files_and_voice_waveforms_enabled_vs_disabled"
+        }
+      ]
     }
   }
 }

@@ -5174,6 +5174,8 @@ impl eframe::App for Desktop {
 		self.startup_timings.first_frame();
 		self.startup_timings
 			.report_once(self.messaging.startup_timings);
+		// `consoleJanitor` guards the run log, so the preference reaches the sink every frame.
+		client_core::runlog::set_console_janitor(self.messaging.console_janitor);
 		self.startup.sync(
 			ctx,
 			&self.runtime,

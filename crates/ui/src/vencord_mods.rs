@@ -1301,11 +1301,7 @@ pub const fn client_theme_palette(
 /// `consoleJanitor`: filters noisy diagnostic log lines when enabled.
 #[must_use]
 pub fn should_suppress_log_line(line: &str, state: ModState) -> bool {
-	if !state.is_enabled() {
-		return false;
-	}
-	const NOISE: &[&str] = &["[GatewaySocket]", "[Experiments]", "DevTools"];
-	NOISE.iter().any(|prefix| line.contains(prefix))
+	state.is_enabled() && client_core::runlog::is_noise_line(line)
 }
 
 /// `copyFileContents`: checks if a filename is a text file and returns bounded copyable text.
@@ -3073,6 +3069,40 @@ mod tests {
 		assert_eq!(
 			clean_youtube_embed_url("https://youtu.be/abc?gclid=1", ModState::Enabled).as_deref(),
 			Some("https://www.youtube-nocookie.com/embed/abc")
+		);
+	}
+
+	#[test]
+	fn text_files_and_voice_waveforms_enabled_vs_disabled() {
+		let notes = b"line one\nline two";
+		assert_eq!(
+			extract_copyable_text_file("a.txt", notes, ModState::Disabled),
+			None
+		);
+		assert_eq!(
+			extract_copyable_text_file("a.txt", notes, ModState::Enabled),
+			Some("line one\nline two")
+		);
+		// A binary payload and an unknown extension both stay unread.
+		assert_eq!(
+			extract_copyable_text_file("a.bin", &[0, 159, 146, 150], ModState::Enabled),
+			None
+		);
+		assert_eq!(
+			extract_copyable_text_file("image.png", notes, ModState::Enabled),
+			None
+		);
+		// The bound is enforced, so an oversized file is never copied wholesale.
+		let huge = vec![b'a'; 256 * 1024 + 1];
+		assert_eq!(
+			extract_copyable_text_file("a.txt", &huge, ModState::Enabled),
+			None
+		);
+
+		assert_eq!(voice_message_download_name(55, ModState::Disabled), None);
+		assert_eq!(
+			voice_message_download_name(55, ModState::Enabled).as_deref(),
+			Some("voice-message-55.ogg")
 		);
 	}
 }
