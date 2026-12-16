@@ -366,6 +366,8 @@ pub struct MessagingUi {
 	member_extent: Option<((u64, Id, u64), usize)>,
 	guild: Option<Id>,
 	navigation_channel: Option<Id>,
+	/// One-time `keepCurrentChannel` restore attempt for this session.
+	last_channel_restored: bool,
 	pub logout_requested: bool,
 	/// Accounts remembered on this device, most recently used first.
 	pub accounts: Vec<model::SavedAccount>,
@@ -4571,6 +4573,9 @@ impl MessagingUi {
 		let direct_origin = (state.selected, state.request);
 		if let Some(command) = state.select_opened_dm() {
 			commands.push(command);
+		}
+		if self.restore_last_channel(state, &mut commands) {
+			self.focus_switched_composer = false;
 		}
 		self.finish_user_direct(state, direct_origin, &mut commands);
 		self.finish_slash_direct(state);

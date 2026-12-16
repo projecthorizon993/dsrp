@@ -522,12 +522,34 @@ impl MessagingUi {
 			self.keep_current_channel.into(),
 		);
 	}
-	#[allow(dead_code)]
 	pub(crate) fn restore_current_channel(&self) -> Option<(Option<Id>, Id)> {
 		self.channel_cache
 			.last_channel_memory
 			.restore(self.keep_current_channel.into())
 			.map(|(g, c)| (g.map(Id), Id(c)))
+	}
+	/// Restores the last channel through the real navigation sink once per session.
+	pub(crate) fn restore_last_channel(
+		&mut self,
+		state: &mut State,
+		commands: &mut Vec<client_core::Command>,
+	) -> bool {
+		if self.last_channel_restored || state.selected.is_some() {
+			return false;
+		}
+		self.last_channel_restored = true;
+		let Some((guild, channel)) = self.restore_current_channel() else {
+			return false;
+		};
+		if self.guild.is_none() {
+			self.guild = guild;
+		}
+		if let Some(command) = state.select(channel) {
+			commands.push(command);
+			true
+		} else {
+			false
+		}
 	}
 	pub(super) fn channel_list(&mut self, ui: &mut egui::Ui, state: &mut State) -> Option<Id> {
 		if let Some(selected) = state.selected {
@@ -2419,5 +2441,37 @@ mod tests {
 		assert_eq!(ui.restore_current_channel(), Some((Some(Id(10)), Id(20))));
 		ui.keep_current_channel = false;
 		assert_eq!(ui.restore_current_channel(), None);
+
+		let mut state = State::default();
+		state.channels.push(Channel {
+			id: Id(20),
+			guild: Some(Id(10)),
+			parent_id: None,
+			position: 0,
+			name: "Synthetic".into(),
+			kind: 0,
+			recipients: vec![],
+			member_list_id: None,
+			tags: None,
+			message_count: None,
+			icon: None,
+			last_message: None,
+		});
+		let mut disabled_commands = vec![];
+		ui.keep_current_channel = false;
+		ui.last_channel_restored = false;
+		assert!(!ui.restore_last_channel(&mut state, &mut disabled_commands));
+		assert!(state.selected.is_none());
+		assert!(disabled_commands.is_empty());
+
+		ui.keep_current_channel = true;
+		ui.last_channel_restored = false;
+		let mut commands = vec![];
+		assert!(ui.restore_last_channel(&mut state, &mut commands));
+		assert_eq!(state.selected, Some(Id(20)));
+		assert!(
+			!commands.is_empty(),
+			"restore did not emit a navigation command"
+		);
 	}
 }
