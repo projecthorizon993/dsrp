@@ -2626,6 +2626,7 @@ fn member_pane_virtualizes_and_preview_never_requests_network() {
 				color: 0xe78284,
 				secondary_color: None,
 				tertiary_color: None,
+				icon: None,
 				position: 1,
 				hoist: true,
 			}]),

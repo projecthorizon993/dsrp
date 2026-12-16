@@ -1116,7 +1116,7 @@ fn deleted_message_actions(popup: egui::Popup<'_>, action: &mut Option<DeletedLo
 	});
 }
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn message_actions(
+pub(crate) fn message_actions_with(
 	popup: egui::Popup<'_>,
 	(message, link, extension_actions, extension_request): (
 		&Message,
@@ -1141,6 +1141,7 @@ fn message_actions(
 	)>,
 	quick_mention: (bool, &mut Option<String>),
 	unsuppress_embeds: (bool, &mut Option<(Id, Id)>),
+	mut extras: Option<&mut dyn FnMut(&mut egui::Ui)>,
 ) {
 	let (mark_read, mark_unread, reply) = selection;
 	let (editing, edit_started) = editing;
@@ -1326,6 +1327,9 @@ fn message_actions(
 		{
 			*deleting = Some((message.channel, message.id));
 			ui.close();
+		}
+		if let Some(extras) = extras.as_mut() {
+			extras(ui);
 		}
 	});
 }
@@ -4344,7 +4348,7 @@ impl TimelineView {
 							{
 								popup = popup.at_pointer_fixed();
 							}
-							message_actions(
+							message_actions_with(
 								popup,
 								(
 									message,
@@ -4381,6 +4385,7 @@ impl TimelineView {
 									}),
 								(self.quick_mention, &mut self.quick_mention_insert),
 								(self.unsuppress_embeds, &mut self.unsuppress_embed_request),
+								None,
 							);
 							self.toolbar = Some((id, toolbar_rect));
 						}
@@ -6443,7 +6448,7 @@ mod tests {
 					},
 					|ui| {
 						let menu = action_button(ui, crate::icons::Icon::More, "More");
-						message_actions(
+						message_actions_with(
 							egui::Popup::menu(&menu),
 							(&message, None, &[], &mut None),
 							(own, true, true, can_delete),
@@ -6456,6 +6461,7 @@ mod tests {
 							None,
 							(false, &mut None),
 							(false, &mut None),
+							None,
 						)
 					},
 				);
@@ -8457,6 +8463,7 @@ mod tests {
 							color: 0,
 							secondary_color: None,
 							tertiary_color: None,
+							icon: None,
 							position: 0,
 							hoist: false,
 							bits: p::VIEW_CHANNEL | p::READ_MESSAGE_HISTORY,

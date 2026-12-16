@@ -1392,7 +1392,7 @@ impl SearchUi {
 				author: hit.author.clone(),
 				author_roles: vec![],
 				author_nick: None,
-				content: String::new(),
+				content: hit.excerpt.clone(),
 				mentions: hit.mentions.clone(),
 				mention_roles: vec![],
 				mention_everyone: false,
@@ -1455,28 +1455,61 @@ impl SearchUi {
 			}
 			if crate::vencord_mods::should_show_full_search_context(self.full_search_context.into())
 			{
+				self.shell(hit);
+				let message = self
+					.previews
+					.get(&hit.id)
+					.expect("search preview exists")
+					.clone();
+				let own = state
+					.user
+					.as_ref()
+					.is_some_and(|user| user.id == hit.author.id);
+				let can_reply = state.can_send(hit.channel);
+				let mut editing = None;
+				let mut edit_started = false;
+				let mut deleting = None;
+				let mut pin_request = None;
+				let mut thread_request = None;
+				let mut forward_request = None;
+				let mut quick_mention_insert = None;
+				let mut unsuppress_embed_request = None;
+				let mut search_reply = None;
 				let web_url =
 					(!hit.excerpt.trim().is_empty()).then(|| self.web_search_url(&hit.excerpt));
-				response.context_menu(|ui| {
-					if jumpable && ui.button("Jump to Message").clicked() {
-						*target = Some(hit.id);
-						ui.close();
-					}
-					if ui.button("Copy Message ID").clicked() {
-						ui.ctx().copy_text(hit.id.to_string());
-						ui.close();
-					}
-					if !hit.excerpt.is_empty() && ui.button("Copy Message Text").clicked() {
-						ui.ctx().copy_text(hit.excerpt.clone());
-						ui.close();
-					}
-					if let Some(url) = web_url.as_ref()
-						&& ui.button("Search Web").clicked()
-					{
-						self.opening = Some(url.clone());
-						ui.close();
-					}
-				});
+				let popup = egui::Popup::context_menu(&response)
+					.id(egui::Id::unique(("search-result-menu", hit.id)))
+					.at_pointer_fixed();
+				crate::timeline::message_actions_with(
+					popup,
+					(&message, None, &[], &mut None),
+					(own, can_reply, false, false),
+					(None, None, &mut search_reply),
+					(&mut editing, &mut edit_started),
+					&mut deleting,
+					(false, false, &mut pin_request),
+					(false, &mut thread_request),
+					(false, &mut forward_request),
+					None,
+					(false, &mut quick_mention_insert),
+					(false, &mut unsuppress_embed_request),
+					Some(&mut |ui| {
+						if jumpable && ui.button("Jump to Message").clicked() {
+							*target = Some(hit.id);
+							ui.close();
+						}
+						if ui.button("Copy Message Text").clicked() {
+							ui.ctx().copy_text(hit.excerpt.clone());
+							ui.close();
+						}
+						if let Some(url) = web_url.as_ref()
+							&& ui.button("Search Web").clicked()
+						{
+							self.opening = Some(url.clone());
+							ui.close();
+						}
+					}),
+				);
 			}
 		}
 		let frame = egui::Frame::new()
@@ -2523,13 +2556,132 @@ mod tests {
 				.starts_with("https://duckduckgo.com/?q=")
 		);
 
-		// full_search_context
+		// full_search_context, exercised through the real result-card context menu sink.
 		assert!(!crate::vencord_mods::should_show_full_search_context(
 			view.full_search_context.into()
 		));
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let hit = model::SearchHit {
+			id: Id(1 << 22),
+			channel: Id(1),
+			author: model::User {
+				kind: model::AccountKind::Human,
+				webhook: false,
+				id: Id(42),
+				name: "Synthetic".into(),
+				avatar: None,
+				discriminator: 0,
+				primary_guild: None,
+			},
+			mentions: vec![],
+			excerpt: "Synthetic result".into(),
+			attachments: vec![],
+			embeds: vec![],
+		};
+		let state = State {
+			demo: true,
+			..State::default()
+		};
+		let mut target = None;
+		let mut frame = |view: &mut SearchUi, events| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(640.0, 480.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					view.result_card(
+						ui,
+						&state,
+						&hit,
+						"",
+						&mut crate::avatars::Avatars::default(),
+						&mut MediaUi {
+							download: &mut crate::attachments::DownloadUi::default(),
+							audio: &mut crate::audio::AudioUi::default(),
+							video: &mut crate::video::VideoUi::default(),
+						},
+						&mut crate::profiles::ProfileSession::default(),
+						&mut target,
+					);
+				},
+			);
+			output.textures_delta.clear();
+			output
+		};
+		let card = egui::pos2(320.0, 100.0);
+		let click = |pos: egui::Pos2, button: egui::PointerButton| {
+			vec![
+				egui::Event::PointerMoved(pos),
+				egui::Event::PointerButton {
+					pos,
+					button,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+				egui::Event::PointerButton {
+					pos,
+					button,
+					pressed: false,
+					modifiers: egui::Modifiers::NONE,
+				},
+			]
+		};
+		frame(&mut view, vec![]).drop_without_applying_deltas();
+		frame(&mut view, vec![]).drop_without_applying_deltas();
+		frame(&mut view, click(card, egui::PointerButton::Secondary))
+			.drop_without_applying_deltas();
+		let menu = frame(&mut view, vec![]);
+		let label = crate::i18n::translate("timeline-message-actions-copy-message-id");
+		let menu_text: Vec<_> = menu
+			.shapes
+			.iter()
+			.filter_map(|shape| match &shape.shape {
+				egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+				_ => None,
+			})
+			.collect();
+		assert!(
+			!menu_text.iter().any(|text| text == &label),
+			"disabled full search context still had a message menu: {menu_text:?}"
+		);
+		menu.drop_without_applying_deltas();
 		view.full_search_context = true;
 		assert!(crate::vencord_mods::should_show_full_search_context(
 			view.full_search_context.into()
 		));
+		frame(&mut view, vec![]).drop_without_applying_deltas();
+		frame(&mut view, click(card, egui::PointerButton::Secondary))
+			.drop_without_applying_deltas();
+		let menu = frame(&mut view, vec![]);
+		let action = menu
+			.shapes
+			.iter()
+			.find_map(|shape| match &shape.shape {
+				egui::Shape::Text(text) if text.galley.text() == label => {
+					Some(text.pos + text.galley.rect.center().to_vec2())
+				}
+				_ => None,
+			})
+			.unwrap_or_else(|| panic!("full search context menu is missing {label}"));
+		menu.drop_without_applying_deltas();
+		let copied = frame(&mut view, click(action, egui::PointerButton::Primary));
+		assert!(
+			copied
+				.platform_output
+				.commands
+				.iter()
+				.any(|command| matches!(
+					command,
+					egui::OutputCommand::CopyText(text) if text == &hit.id.to_string()
+				)),
+			"copy message id did not reach the platform clipboard sink"
+		);
+		copied.drop_without_applying_deltas();
 	}
 }

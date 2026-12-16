@@ -4,8 +4,6 @@
 //! emits one diagnostic line through the client's existing run-log sink.
 use std::time::Instant;
 
-use crate::ui;
-
 #[derive(Debug)]
 pub struct StartupTimings {
 	started: Instant,

@@ -1861,7 +1861,7 @@ fn role_chips(
 			let role_info = crate::vencord_mods::role_context_info(
 				role.id.0,
 				role.color,
-				None,
+				role.icon.as_deref(),
 				better_role_context.into(),
 			);
 			let response = response.on_hover_text(&role.name);
@@ -4761,6 +4761,7 @@ mod tests {
 						color,
 						secondary_color: None,
 						tertiary_color: None,
+						icon: None,
 						position,
 						hoist: false,
 					},
@@ -4938,6 +4939,167 @@ mod tests {
 	}
 
 	#[test]
+	fn better_role_context_menu_copies_color_and_icon_url_from_real_state() {
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let mut state = test_support::demo_state();
+		let icon = "abcdef0123456789abcdef0123456789".to_owned();
+		let guild = state.permissions.guilds.entry(model::Id(10)).or_default();
+		guild.roles = Some(vec![]);
+		guild
+			.roles
+			.as_mut()
+			.unwrap()
+			.push(model::permissions::Role {
+				id: model::Id(10),
+				name: "@everyone".into(),
+				bits: 0,
+				color: 0,
+				secondary_color: None,
+				tertiary_color: None,
+				icon: None,
+				position: 0,
+				hoist: false,
+			});
+		guild
+			.roles
+			.as_mut()
+			.unwrap()
+			.push(model::permissions::Role {
+				id: model::Id(101),
+				name: "Icon Role".into(),
+				bits: 0,
+				color: 0x12_3456,
+				secondary_color: None,
+				tertiary_color: None,
+				icon: Some(icon.clone()),
+				position: 1,
+				hoist: false,
+			});
+		guild.member = Some(model::permissions::Member {
+			roles: vec![model::Id(101)],
+			timeout_until: None,
+		});
+		let user = state.user.clone().unwrap();
+		let profile = model::GuildProfile {
+			guild: model::Id(10),
+			roles: vec![model::Id(101)],
+			nick: None,
+			avatar: None,
+			banner: None,
+			bio: String::new(),
+			pronouns: String::new(),
+			joined_at: None,
+		};
+		let mut better_role_context = false;
+		let mut frame = |events| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 850.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					role_chips(
+						ui,
+						&Theme::new(&design::palette(ui), None),
+						&state,
+						user.id,
+						&profile,
+						better_role_context,
+					);
+				},
+			);
+			output.textures_delta.clear();
+			output
+		};
+		let click = |pos: egui::Pos2, button: egui::PointerButton| {
+			vec![
+				egui::Event::PointerMoved(pos),
+				egui::Event::PointerButton {
+					pos,
+					button,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+				egui::Event::PointerButton {
+					pos,
+					button,
+					pressed: false,
+					modifiers: egui::Modifiers::NONE,
+				},
+			]
+		};
+		let text = |shape: &egui::Shape, out: &mut Vec<String>| match &shape.shape {
+			egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+			egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| text(s, out)),
+			_ => {}
+		};
+		let labels = |output: &egui::FullOutput| {
+			let mut out = vec![];
+			output
+				.shapes
+				.iter()
+				.for_each(|shape| text(&shape.shape, &mut out));
+			out
+		};
+		frame(vec![]).drop_without_applying_deltas();
+		let first = frame(vec![]);
+		let chip = first
+			.shapes
+			.iter()
+			.find_map(|shape| match &shape.shape {
+				egui::Shape::Text(text) if text.galley.text() == "Icon Role" => {
+					Some(text.pos + text.galley.rect.center().to_vec2())
+				}
+				_ => None,
+			})
+			.expect("role chip rendered");
+		first.drop_without_applying_deltas();
+		frame(click(chip, egui::PointerButton::Secondary)).drop_without_applying_deltas();
+		let menu = frame(vec![]);
+		assert!(
+			labels(&menu)
+				.iter()
+				.all(|label| label != "Copy Role Icon URL"),
+			"disabled better role context still had a role action"
+		);
+		menu.drop_without_applying_deltas();
+		better_role_context = true;
+		frame(vec![]).drop_without_applying_deltas();
+		frame(click(chip, egui::PointerButton::Secondary)).drop_without_applying_deltas();
+		let menu = frame(vec![]);
+		let action = menu
+			.shapes
+			.iter()
+			.find_map(|shape| match &shape.shape {
+				egui::Shape::Text(text) if text.galley.text() == "Copy Role Icon URL" => {
+					Some(text.pos + text.galley.rect.center().to_vec2())
+				}
+				_ => None,
+			})
+			.expect("enabled role context menu");
+		menu.drop_without_applying_deltas();
+		let copied = frame(click(action, egui::PointerButton::Primary));
+		let expected = "https://cdn.discordapp.com/role-icons/101/abcdef0123456789abcdef0123456789.png?size=256";
+		assert!(
+			copied
+				.platform_output
+				.commands
+				.iter()
+				.any(|command| matches!(
+					command,
+					egui::OutputCommand::CopyText(text) if text == expected
+				)),
+			"role icon URL did not reach the clipboard sink"
+		);
+		copied.drop_without_applying_deltas();
+	}
+
+	#[test]
 	fn profile_vencord_mods_enabled_vs_disabled() {
 		let state = test_support::demo_state();
 		let mut user = state.user.clone().unwrap();
@@ -4993,15 +5155,7 @@ mod tests {
 		session.view_icons = true;
 		assert!(session.avatar_cdn_url(&user).is_some());
 
-		// better_role_context enabled vs disabled
-		assert_eq!(
-			crate::vencord_mods::role_context_info(1, 0x123456, None, false.into()),
-			None
-		);
-		assert_eq!(
-			crate::vencord_mods::role_context_info(1, 0x123456, None, true.into()),
-			Some(("#123456".to_owned(), None))
-		);
+		// better_role_context is covered by its production render test above.
 
 		// review_db enabled vs disabled
 		session

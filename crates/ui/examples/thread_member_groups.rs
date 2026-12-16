@@ -41,6 +41,7 @@ fn main() {
 				color: 0xe78284,
 				secondary_color: Some(0x89b4fa),
 				tertiary_color: None,
+				icon: None,
 				hoist: true,
 			}]),
 		},

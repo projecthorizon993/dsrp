@@ -55,6 +55,7 @@ pub struct Role {
 	pub tertiary_color: Option<u32>,
 	pub position: i32,
 	pub hoist: bool,
+	pub icon: Option<String>,
 }
 impl Role {
 	pub fn colors(&self) -> crate::server_roles::Colors {
@@ -72,7 +73,7 @@ impl Role {
 			.then_with(|| other.id.cmp(&self.id))
 	}
 	pub fn bytes(&self) -> usize {
-		size_of::<Self>() + self.name.capacity()
+		size_of::<Self>() + self.name.capacity() + self.icon.as_ref().map_or(0, String::capacity)
 	}
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -352,6 +353,7 @@ mod tests {
 					color: 0,
 					secondary_color: None,
 					tertiary_color: None,
+					icon: None,
 					position: 0,
 					hoist: false,
 					id: Id(1),
@@ -365,6 +367,7 @@ mod tests {
 					color: 0,
 					secondary_color: None,
 					tertiary_color: None,
+					icon: None,
 					position: 0,
 					hoist: false,
 					id: Id(2),
@@ -375,6 +378,7 @@ mod tests {
 					color: 0,
 					secondary_color: None,
 					tertiary_color: None,
+					icon: None,
 					position: 0,
 					hoist: false,
 					id: Id(3),
@@ -497,6 +501,7 @@ mod tests {
 						color: 0,
 						secondary_color: None,
 						tertiary_color: None,
+						icon: None,
 						position: 0,
 						hoist: false,
 						id: Id(1),
@@ -512,6 +517,7 @@ mod tests {
 					color: 0,
 					secondary_color: None,
 					tertiary_color: None,
+					icon: None,
 					position: 0,
 					hoist: false,
 					id: Id(2),
@@ -548,6 +554,7 @@ mod tests {
 							color: 0,
 							secondary_color: None,
 							tertiary_color: None,
+							icon: None,
 							position: 0,
 							hoist: false,
 							id: Id(id as u64),
