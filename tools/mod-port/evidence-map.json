@@ -1883,6 +1883,25 @@
           "symbol": "text_files_and_voice_waveforms_enabled_vs_disabled"
         }
       ]
+    },
+    "viewRaw": {
+      "setting": "ViewRaw",
+      "production": [
+        {
+          "file": "crates/ui/src/timeline.rs",
+          "symbol": "message_actions_with"
+        },
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "format_raw_message"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "view_raw_enabled_vs_disabled"
+        }
+      ]
     }
   }
 }

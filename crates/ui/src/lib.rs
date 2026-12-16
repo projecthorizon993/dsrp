@@ -4336,6 +4336,7 @@ impl MessagingUi {
 		}
 		self.search.replace_google_search = self.replace_google_search;
 		self.search.full_search_context = self.full_search_context;
+		self.search.view_raw = self.view_raw;
 		self.server_menu.server_info = self.server_info;
 		self.server_menu.show_hidden_things = self.show_hidden_things;
 		self.server_menu.view_icons = self.view_icons;
@@ -5105,6 +5106,7 @@ impl MessagingUi {
 						self.timeline.quick_reply = self.quick_reply;
 						self.timeline.mention_avatars = self.mention_avatars;
 						self.timeline.unsuppress_embeds = self.unsuppress_embeds;
+						self.timeline.view_raw = self.view_raw;
 						self.timeline.message_link_embeds = self.message_link_embeds;
 						self.timeline.message_logger = self.message_logger;
 						self.timeline.valid_reply = self.valid_reply;

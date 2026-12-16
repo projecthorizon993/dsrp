@@ -110,6 +110,7 @@ pub struct TimelineView {
 	quick_reply_index: Option<usize>,
 	pub(super) mention_avatars: bool,
 	pub(super) unsuppress_embeds: bool,
+	pub(super) view_raw: bool,
 	pub(super) unsuppress_embed_request: Option<(Id, Id)>,
 	pub(super) message_link_embeds: bool,
 	pub(super) message_logger: bool,
@@ -1141,6 +1142,7 @@ pub(crate) fn message_actions_with(
 	)>,
 	quick_mention: (bool, &mut Option<String>),
 	unsuppress_embeds: (bool, &mut Option<(Id, Id)>),
+	view_raw: bool,
 	mut extras: Option<&mut dyn FnMut(&mut egui::Ui)>,
 ) {
 	let (mark_read, mark_unread, reply) = selection;
@@ -1224,6 +1226,23 @@ pub(crate) fn message_actions_with(
 		) && ui.button("Unsuppress Embeds").clicked()
 		{
 			*unsuppress_embed_request = Some((message.channel, message.id));
+			ui.close();
+		}
+		// `viewRaw`: the raw inspection payload leaves through the clipboard, the same lane
+		// the other copy actions use, so it works without a permission prompt.
+		if view_raw
+			&& let Some(raw) = crate::vencord_mods::format_raw_message(
+				&crate::vencord_mods::RawMessageInput {
+					message_id: message.id.0,
+					channel_id: message.channel.0,
+					author_id: message.author.id.0,
+					content: message.display_text().as_ref(),
+					attachment_urls: &[],
+				},
+				crate::vencord_mods::ModState::Enabled,
+			) && ui.button("View Raw").clicked()
+		{
+			ui.ctx().copy_text(raw);
 			ui.close();
 		}
 		if ui
@@ -2009,6 +2028,7 @@ impl TimelineView {
 				quick_reply: self.quick_reply,
 				mention_avatars: self.mention_avatars,
 				unsuppress_embeds: self.unsuppress_embeds,
+				view_raw: self.view_raw,
 				message_link_embeds: self.message_link_embeds,
 				message_logger: self.message_logger,
 				valid_reply: self.valid_reply,
@@ -4385,6 +4405,7 @@ impl TimelineView {
 									}),
 								(self.quick_mention, &mut self.quick_mention_insert),
 								(self.unsuppress_embeds, &mut self.unsuppress_embed_request),
+								self.view_raw,
 								None,
 							);
 							self.toolbar = Some((id, toolbar_rect));

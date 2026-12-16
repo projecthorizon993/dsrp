@@ -57,6 +57,7 @@ pub struct SearchUi {
 	pub replace_google_search: bool,
 	pub search_engine: crate::vencord_mods::SearchEngine,
 	pub full_search_context: bool,
+	pub view_raw: bool,
 }
 
 impl SearchUi {
@@ -1493,6 +1494,7 @@ impl SearchUi {
 					None,
 					(false, &mut quick_mention_insert),
 					(false, &mut unsuppress_embed_request),
+					self.view_raw,
 					Some(&mut |ui| {
 						if jumpable && ui.button("Jump to Message").clicked() {
 							*target = Some(hit.id);
