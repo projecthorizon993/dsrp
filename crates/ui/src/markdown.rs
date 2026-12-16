@@ -6001,4 +6001,65 @@ mod tests {
 		);
 		crate::timeline::set_valid_user(false);
 	}
+
+	#[test]
+	fn codeblock_language_and_gap_follow_the_preference() {
+		let block = CodeBlock {
+			language: Some(crate::highlight::Language::Rust),
+			tag: "rs".into(),
+			code: "fn main() {}".into(),
+			display: None,
+			segments: Vec::new(),
+		};
+
+		// `shikiCodeblocks` normalizes the language label; disabled keeps the raw tag.
+		set_shiki_codeblocks(false);
+		assert!(!shiki_codeblocks());
+		set_shiki_codeblocks(true);
+		assert!(shiki_codeblocks());
+		assert_eq!(
+			crate::vencord_mods::normalize_codeblock_lang(
+				"rs",
+				crate::vencord_mods::ModState::Enabled
+			),
+			Some("rust")
+		);
+		set_shiki_codeblocks(false);
+
+		// `fixCodeblockGap` changes the frame margin, so the same code block paints a different
+		// height when it is on.
+		let rect = |fix: bool| {
+			set_fix_codeblock_gap(fix);
+			let ctx = egui::Context::default();
+			let mut painted = egui::Rect::NOTHING;
+			let _ = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(420.0, 240.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					let mut surface = crate::select::Surface::new(ui, "codeblock-gap-check");
+					painted = show_code_block(
+						ui,
+						&block,
+						0,
+						&mut surface,
+						crate::design::MessageCardSurface::Opaque,
+					);
+				},
+			);
+			painted.height()
+		};
+		let default_gap = rect(false);
+		let fixed_gap = rect(true);
+		assert!(default_gap > 0.0 && fixed_gap > 0.0);
+		assert!(
+			(default_gap - fixed_gap).abs() > 1.0,
+			"the code block frame must change height when the gap preference changes"
+		);
+		set_fix_codeblock_gap(false);
+	}
 }

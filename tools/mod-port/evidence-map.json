@@ -1282,6 +1282,434 @@
           "symbol": "runtime_vencord_mods_respect_enabled_and_disabled_states"
         }
       ]
+    },
+    "blurNsfw": {
+      "setting": "BlurNsfw",
+      "production": [
+        {
+          "file": "crates/ui/src/attachments.rs",
+          "symbol": "show_subset"
+        },
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "should_blur_nsfw"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "blur_nsfw_no_mosaic_image_link_unsuppress_enabled_vs_disabled"
+        }
+      ]
+    },
+    "customCommands": {
+      "setting": "CustomCommands",
+      "production": [
+        {
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "submit_composer"
+        },
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "expand_custom_command"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "custom_commands_enabled_vs_disabled"
+        }
+      ]
+    },
+    "dearrow": {
+      "setting": "Dearrow",
+      "production": [
+        {
+          "file": "crates/ui/src/embeds.rs",
+          "symbol": "show"
+        },
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "dearrow_title"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "batch3_account_sessions_theme_and_media_enabled_vs_disabled"
+        }
+      ]
+    },
+    "dontRoundMyTimestamps": {
+      "setting": "ExactTimestamps",
+      "production": [
+        {
+          "file": "crates/ui/src/local_time.rs",
+          "symbol": "exact_timestamps"
+        },
+        {
+          "file": "crates/ui/src/local_time.rs",
+          "symbol": "discord_timestamp"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/local_time.rs",
+          "symbol": "exact_timestamps_floor_where_the_default_rounds"
+        },
+        {
+          "file": "crates/ui/src/local_time.rs",
+          "symbol": "exact_timestamps_read_naturally_when_a_unit_floors_to_one"
+        }
+      ]
+    },
+    "forceOwnerCrown": {
+      "setting": "ForceOwnerCrown",
+      "production": [
+        {
+          "file": "crates/ui/src/timeline.rs",
+          "symbol": "show_with_scroll"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "pronouns_crown_roledot_names_friends_3y3_enabled_vs_disabled"
+        }
+      ]
+    },
+    "gifPaste": {
+      "setting": "GifPaste",
+      "production": [
+        {
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "ime_updates_text"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "gif_and_sticker_paste_enabled_vs_disabled"
+        }
+      ]
+    },
+    "hideAttachments": {
+      "setting": "HideAttachments",
+      "production": [
+        {
+          "file": "crates/ui/src/attachments.rs",
+          "symbol": "show_subset"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "hide_attachments_and_view_icons_enabled_vs_disabled"
+        }
+      ]
+    },
+    "imageLink": {
+      "setting": "ImageLink",
+      "production": [
+        {
+          "file": "crates/ui/src/attachments.rs",
+          "symbol": "media_menu"
+        },
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "should_keep_image_links"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "blur_nsfw_no_mosaic_image_link_unsuppress_enabled_vs_disabled"
+        }
+      ]
+    },
+    "ircColors": {
+      "setting": "IrcColors",
+      "production": [
+        {
+          "file": "crates/ui/src/timeline.rs",
+          "symbol": "show_with_scroll"
+        },
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "irc_user_color"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "profile_themes_irc_colors_color_sighted_timeout_enabled_vs_disabled"
+        }
+      ]
+    },
+    "memberCount": {
+      "setting": "MemberCount",
+      "production": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "format_server_info"
+        },
+        {
+          "file": "crates/ui/src/server_settings.rs",
+          "symbol": "navigation_header"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "folders_forums_members_permissions_fav_emoji_enabled_vs_disabled"
+        }
+      ]
+    },
+    "messageLatency": {
+      "setting": "MessageLatency",
+      "production": [
+        {
+          "file": "crates/ui/src/timeline.rs",
+          "symbol": "show_with_scroll"
+        },
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "message_latency_ms"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "message_buttons_reactions_latency_mentions_enabled_vs_disabled"
+        }
+      ]
+    },
+    "noMaskedUrlPaste": {
+      "setting": "NoMaskedUrlPaste",
+      "production": [
+        {
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "ime_updates_text"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "no_masked_url_paste_enabled_vs_disabled"
+        }
+      ]
+    },
+    "noMosaic": {
+      "setting": "NoMosaic",
+      "production": [
+        {
+          "file": "crates/ui/src/attachments.rs",
+          "symbol": "show_subset"
+        },
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "should_disable_mosaic"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "blur_nsfw_no_mosaic_image_link_unsuppress_enabled_vs_disabled"
+        }
+      ]
+    },
+    "petpet": {
+      "setting": "Petpet",
+      "production": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "petpet_frame_scale"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "batch3_remaining_mods_enabled_vs_disabled"
+        }
+      ]
+    },
+    "replaceGoogleSearch": {
+      "setting": "ReplaceGoogleSearch",
+      "production": [
+        {
+          "file": "crates/ui/src/search.rs",
+          "symbol": "web_search_url"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "replace_google_search_enabled_vs_disabled"
+        },
+        {
+          "file": "crates/ui/src/search.rs",
+          "symbol": "replace_google_search_and_full_search_context_enabled_vs_disabled"
+        }
+      ]
+    },
+    "replyTimestamp": {
+      "setting": "ReplyTimestamp",
+      "production": [
+        {
+          "file": "crates/ui/src/timeline.rs",
+          "symbol": "reply_timestamps"
+        },
+        {
+          "file": "crates/ui/src/timeline.rs",
+          "symbol": "set_reply_timestamps"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/timeline.rs",
+          "symbol": "texts"
+        }
+      ]
+    },
+    "reverseImageSearch": {
+      "setting": "ReverseImageSearch",
+      "production": [
+        {
+          "file": "crates/ui/src/attachments.rs",
+          "symbol": "media_menu"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "reverse_image_search_enabled_vs_disabled"
+        }
+      ]
+    },
+    "serverListIndicators": {
+      "setting": "ServerListIndicators",
+      "production": [
+        {
+          "file": "crates/ui/src/guild_folders.rs",
+          "symbol": "server_folders"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/guild_folders.rs",
+          "symbol": "better_folders_and_server_list_indicators_enabled_vs_disabled"
+        }
+      ]
+    },
+    "spotifyControls": {
+      "setting": "SpotifyControls",
+      "production": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "format_spotify_bar"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "batch3_remaining_mods_enabled_vs_disabled"
+        }
+      ]
+    },
+    "stickerPaste": {
+      "setting": "StickerPaste",
+      "production": [
+        {
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "ime_updates_text"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "gif_and_sticker_paste_enabled_vs_disabled"
+        }
+      ]
+    },
+    "textReplace": {
+      "setting": "TextReplace",
+      "production": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "apply_text_replace"
+        },
+        {
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "submit_composer"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "text_replace_enabled_vs_disabled"
+        }
+      ]
+    },
+    "translate": {
+      "setting": "Translate",
+      "production": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "translate_url"
+        },
+        {
+          "file": "crates/ui/src/i18n.rs",
+          "symbol": "translate"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/i18n.rs",
+          "symbol": "literal_lookups"
+        },
+        {
+          "file": "crates/ui/src/i18n.rs",
+          "symbol": "read_keys"
+        }
+      ]
+    },
+    "unindent": {
+      "setting": "Unindent",
+      "production": [
+        {
+          "file": "crates/ui/src/markdown.rs",
+          "symbol": "unindent"
+        },
+        {
+          "file": "crates/ui/src/markdown.rs",
+          "symbol": "show_code_block"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/markdown.rs",
+          "symbol": "a_code_block_is_unindented_only_when_asked"
+        }
+      ]
+    },
+    "userMessagesPronouns": {
+      "setting": "UserMessagesPronouns",
+      "production": [
+        {
+          "file": "crates/ui/src/timeline.rs",
+          "symbol": "show_with_scroll"
+        },
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "extract_pronouns"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "pronouns_crown_roledot_names_friends_3y3_enabled_vs_disabled"
+        }
+      ]
     }
   }
 }
