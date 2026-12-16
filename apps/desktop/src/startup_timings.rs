@@ -130,7 +130,11 @@ mod tests {
 		timings.first_frame();
 		timings.first_frame();
 		timings.record("late");
-		assert_eq!(timings.phases.len(), 2, "only construction phases plus the frame");
+		assert_eq!(
+			timings.phases.len(),
+			2,
+			"only construction phases plus the frame"
+		);
 		assert_eq!(timings.phases[1].0, "frame");
 		assert!(timings.elapsed_ms() >= 0);
 	}

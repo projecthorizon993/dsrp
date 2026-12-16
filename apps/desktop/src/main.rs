@@ -5172,7 +5172,8 @@ impl eframe::App for Desktop {
 		// Startup ends at the first painted frame, so the timing phase is recorded from the
 		// frame loop and the run log gets exactly one line for the whole session.
 		self.startup_timings.first_frame();
-		self.startup_timings.report_once(self.messaging.startup_timings);
+		self.startup_timings
+			.report_once(self.messaging.startup_timings);
 		self.startup.sync(
 			ctx,
 			&self.runtime,
