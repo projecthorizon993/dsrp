@@ -125,6 +125,11 @@ mod tests {
 
 	#[test]
 	fn first_frame_is_recorded_once_and_stops_growth() {
+		let directory =
+			std::env::temp_dir().join(format!("dsrp-startup-frame-{}", std::process::id()));
+		let _ = std::fs::remove_dir_all(&directory);
+		client_core::runlog::use_directory(Some(directory.clone()));
+
 		let mut timings = StartupTimings::new();
 		timings.record("context");
 		timings.first_frame();
@@ -136,6 +141,12 @@ mod tests {
 			"only construction phases plus the frame"
 		);
 		assert_eq!(timings.phases[1].0, "frame");
-		assert!(timings.elapsed_ms() >= 0);
+		let line = timings
+			.report_once(true)
+			.expect("the frame phase closes the report");
+		assert!(line.contains("wall clock "), "{line}");
+
+		let _ = std::fs::remove_dir_all(&directory);
+		client_core::runlog::use_directory(None);
 	}
 }
