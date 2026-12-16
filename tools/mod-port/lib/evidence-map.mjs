@@ -9,17 +9,10 @@ import { join } from 'node:path';
 const SKIP_TEST_FILES = /_tests\.rs$/;
 const TRUTHY = new Set(['true', '1', 'yes']);
 
-/// Strip Rust test modules, leaving the production source.
-///
-/// Stopping at the first `#[cfg(test)]` is wrong here: `lib.rs` declares several test modules
-/// near the top, before production code. This removes each cfg(test) module declaration or block
-/// and keeps everything else.
-///
-/// Brace counting has to ignore comments, string and char literals: a test body full of
-/// `format!("{name}")` braces would otherwise close its module early and leave test-only symbols
-/// standing as if they were production evidence.
-export function productionSource(root, file) {
-	if (SKIP_TEST_FILES.test(file)) return '';
+/// Reads a Rust file into lines, their code-only form (comments, strings and char literals
+/// blanked out so their braces never count), and the line ranges of every test module.
+export { readSource };
+function readSource(root, file) {
 	const lines = readFileSync(join(root, file), 'utf8').split('\n');
 	const code = lines.map(() => '');
 	let mode = 'code';
@@ -95,6 +88,14 @@ export function productionSource(root, file) {
 				continue;
 			}
 			if (line[position] === '\'') {
+				// A lifetime (`'a`, `'static`) is not a char literal; treating it as one would
+				// swallow every brace until the next apostrophe.
+				const next = line[position + 1] ?? '';
+				if (/[A-Za-z_]/.test(next) && line[position + 2] !== '\'') {
+					out += line.slice(position, position + 2);
+					position += 2;
+					continue;
+				}
 				mode = 'char';
 				position += 1;
 				continue;
@@ -112,43 +113,139 @@ export function productionSource(root, file) {
 		code[index] = out;
 		if (mode === 'line') mode = 'code';
 	}
-	const endOfBlock = (start) => {
-		let depth = 0;
-		let started = false;
-		for (let index = start; index < lines.length; index += 1) {
-			for (const char of code[index]) {
-				if (char === '{') {
-					depth += 1;
-					started = true;
-				} else if (char === '}') {
-					depth -= 1;
-					if (started && depth === 0) return index;
+	const ranges = [];
+	if (!SKIP_TEST_FILES.test(file)) {
+		const endOfBlock = (start) => {
+			let depth = 0;
+			let started = false;
+			for (let index = start; index < lines.length; index += 1) {
+				for (const char of code[index]) {
+					if (char === '{') {
+						depth += 1;
+						started = true;
+					} else if (char === '}') {
+						depth -= 1;
+						if (started && depth === 0) return index;
+					}
 				}
 			}
+			return lines.length - 1;
+		};
+		for (let index = 0; index < lines.length; index += 1) {
+			if (code[index].trim() !== '#[cfg(test)]') continue;
+			let next = index + 1;
+			while (next < lines.length && lines[next].trim() === '') next += 1;
+			if (next >= lines.length || !lines[next].trim().startsWith('mod')) continue;
+			let end = next;
+			for (let scan = next; scan < lines.length; scan += 1) {
+				if (code[scan].includes('{')) {
+					end = endOfBlock(scan);
+					break;
+				}
+				if (code[scan].includes(';')) {
+					end = scan;
+					break;
+				}
+			}
+			ranges.push([index, end]);
+			index = end;
 		}
-		return lines.length - 1;
-	};
+		// A `#[test]` function is test code wherever it sits: this file keeps some of them in a
+		// demo-only impl, so the cfg(test) module ranges alone would leave them standing as if
+		// they were production evidence.
+		const inRange = (line) => ranges.some(([start, end]) => line >= start && line <= end);
+		for (let index = 0; index < lines.length; index += 1) {
+			if (!/^#\[test/.test(code[index].trim())) continue;
+			let body = index;
+			for (let scan = index; scan < lines.length; scan += 1) {
+				if (code[scan].includes('{')) {
+					body = endOfBlock(scan);
+					break;
+				}
+				if (code[scan].includes(';')) {
+					body = scan;
+					break;
+				}
+			}
+			for (let line = index; line <= body; line += 1) {
+				if (!inRange(line)) ranges.push([line, line]);
+			}
+			index = body;
+		}
+	}
+	return { lines, code, ranges };
+}
+
+/// Strip Rust test modules, leaving the production source.
+///
+/// Stopping at the first `#[cfg(test)]` is wrong here: `lib.rs` declares several test modules
+/// near the top, before production code. This removes each cfg(test) module declaration or block
+/// and keeps everything else.
+///
+/// Brace counting has to ignore comments, string and char literals: a test body full of
+/// `format!("{name}")` braces would otherwise close its module early and leave test-only symbols
+/// standing as if they were production evidence.
+export function productionSource(root, file) {
+	if (SKIP_TEST_FILES.test(file)) return '';
+	const { lines, code, ranges } = readSource(root, file);
 	const skip = new Array(lines.length).fill(false);
-	for (let index = 0; index < lines.length; index += 1) {
-		if (code[index].trim() !== '#[cfg(test)]') continue;
-		let next = index + 1;
-		while (next < lines.length && lines[next].trim() === '') next += 1;
-		if (next >= lines.length || !lines[next].trim().startsWith('mod')) continue;
-		let end = next;
-		for (let scan = next; scan < lines.length; scan += 1) {
-			if (code[scan].includes('{')) {
-				end = endOfBlock(scan);
-				break;
-			}
-			if (code[scan].includes(';')) {
-				end = scan;
-				break;
-			}
-		}
-		for (let line = index; line <= end; line += 1) skip[line] = true;
-		index = end;
+	for (const [start, end] of ranges) {
+		for (let line = start; line <= end; line += 1) skip[line] = true;
 	}
 	return lines.filter((_, line) => !skip[line]).join('\n');
+}
+
+/// Per-line ownership map used to name the sink that reads a symbol.
+///
+/// `symbol` is the nearest enclosing `fn` name, so a manifest entry can name a function instead
+/// of a field. `inTest` marks lines inside a cfg(test) module or a dedicated test file.
+export function lineIndex(root, file) {
+	const raw = readFileSync(join(root, file), 'utf8').split('\n');
+	if (SKIP_TEST_FILES.test(file)) {
+		// A dedicated test file is test code end to end: name the nearest preceding test fn.
+		const symbol = new Array(raw.length).fill('');
+		let current = '';
+		for (let index = 0; index < raw.length; index += 1) {
+			const declaration = raw[index]
+				.trim()
+				.match(/^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([a-z_][a-z0-9_]*)\s*[<(]/);
+			if (declaration) current = declaration[1];
+			symbol[index] = current;
+		}
+		return raw.map((_, index) => ({ symbol: symbol[index], inTest: true }));
+	}
+	const { lines, ranges } = readSource(root, file);
+	const inTest = lines.map((_, index) => ranges.some(([start, end]) => index >= start && index <= end));
+	const symbol = new Array(lines.length).fill('');
+	let current = '';
+	let pending = '';
+	const stack = [];
+	let depth = 0;
+	for (let index = 0; index < lines.length; index += 1) {
+		const line = lines[index];
+		const declaration = line
+			.trim()
+			.match(/^(?:pub(?:\([^)]*\))?\s+)?(?:const\s+|async\s+|unsafe\s+|extern\s+"?[A-Za-z]+"?\s+)*(?:const\s+)?fn\s+([a-z_][a-z0-9_]*)\s*[<(]/);
+		if (declaration) pending = declaration[1];
+		let opens = 0;
+		let closes = 0;
+		for (const char of line) {
+			if (char === '{') opens += 1;
+			else if (char === '}') closes += 1;
+		}
+		if (opens > 0 && pending) {
+			stack.push(current);
+			current = pending;
+			pending = '';
+		}
+		symbol[index] = current;
+		depth += opens - closes;
+		if (depth < 0) depth = 0;
+		if (depth === 0) {
+			current = stack.pop() ?? '';
+		}
+	}
+	return lines.map((_, index) => ({ symbol: symbol[index], inTest: inTest[index] }));
 }
 
 function escapedSymbol(symbol) {

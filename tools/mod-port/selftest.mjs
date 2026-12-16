@@ -86,6 +86,13 @@ test('production source drops cfg(test) modules and test files only', () => {
 	assert(lib.includes('pub struct MessagingUi'), 'production UI struct must stay');
 	assert(!lib.includes('mod composer_tests'), 'test module declarations must be dropped');
 
+	const timeline = productionSource(root, 'crates/ui/src/timeline.rs');
+	assert(timeline.includes('fn show_with_scroll'), 'production timeline body must stay');
+	assert(
+		!timeline.includes('vencord_timeline_mods_enabled_vs_disabled'),
+		'a #[test] fn is test code even inside a demo-only impl',
+	);
+
 	assert.equal(productionSource(root, 'crates/ui/src/composer_tests.rs'), '');
 });
 
