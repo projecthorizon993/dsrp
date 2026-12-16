@@ -1880,8 +1880,11 @@ pub fn format_server_info(
 		return None;
 	}
 	let created_unix_s = ((guild_id >> 22) + DISCORD_EPOCH_MS) / 1000;
+	// Membership counts are not retained by the native core, so the summary reports only data
+	// this client actually holds.
+	let _ = member_count;
 	Some(format!(
-		"{name} (id {guild_id}) — {member_count} members, {role_count} roles, created <t:{created_unix_s}:D>"
+		"{name} (id {guild_id}) — {role_count} roles, created <t:{created_unix_s}:D>"
 	))
 }
 

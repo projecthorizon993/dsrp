@@ -72,6 +72,34 @@ impl ServerMenu {
 		}
 		false
 	}
+	pub fn info_item(&mut self, ui: &mut egui::Ui, state: &State, guild: Id) -> bool {
+		let Some(summary) = self.server_info_summary(state, guild) else {
+			return false;
+		};
+		if ui
+			.button(crate::i18n::translate_if_key("Copy Server Info"))
+			.clicked()
+		{
+			ui.ctx().copy_text(summary);
+			ui.close();
+			return true;
+		}
+		false
+	}
+	pub fn icon_item(&mut self, ui: &mut egui::Ui, state: &State, guild: Id) -> bool {
+		let Some(url) = self.guild_icon_cdn_url(state, guild) else {
+			return false;
+		};
+		if ui
+			.button(crate::i18n::translate_if_key("Copy Guild Icon URL"))
+			.clicked()
+		{
+			ui.ctx().copy_text(url);
+			ui.close();
+			return true;
+		}
+		false
+	}
 	pub fn settings_item(&mut self, ui: &mut egui::Ui, state: &State, guild: Id) -> bool {
 		let can_open = state.can_manage_guild(guild)
 			|| state.can_open_role_settings(guild)
@@ -100,7 +128,6 @@ impl ServerMenu {
 		}
 		false
 	}
-	#[allow(dead_code)]
 	pub(crate) fn server_info_summary(&self, state: &State, guild: Id) -> Option<String> {
 		let g = state.guild(guild)?;
 		let role_count = state
@@ -114,7 +141,6 @@ impl ServerMenu {
 			self.server_info.into(),
 		)
 	}
-	#[allow(dead_code)]
 	pub(crate) fn guild_icon_cdn_url(&self, state: &State, guild: Id) -> Option<String> {
 		let hash = state.guild(guild)?.icon.as_deref()?;
 		crate::vencord_mods::cdn_guild_icon_url(guild.0, hash, self.view_icons.into())
@@ -240,6 +266,8 @@ impl ServerMenu {
 					ui.separator();
 					self.settings_item(ui, state, guild);
 					self.notifications_item(ui, state, guild);
+					self.info_item(ui, state, guild);
+					self.icon_item(ui, state, guild);
 					if ui
 						.add_enabled_ui(available, |ui| {
 							menu_row(
@@ -731,5 +759,111 @@ mod tests {
 		assert!(crate::vencord_mods::should_show_hidden_things(
 			menu.show_hidden_things.into()
 		));
+	}
+
+	#[test]
+	fn server_info_and_view_icons_copy_real_summary_and_url() {
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let state = test_support::demo_state();
+		let guild = state.guilds[0].id;
+		let mut menu = ServerMenu::default();
+		let mut frame = |menu: &mut ServerMenu, events| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(420.0, 720.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					menu.info_item(ui, &state, guild);
+					menu.icon_item(ui, &state, guild);
+				},
+			);
+			output.textures_delta.clear();
+			output
+		};
+		let click = |pos: egui::Pos2, button: egui::PointerButton| {
+			vec![
+				egui::Event::PointerMoved(pos),
+				egui::Event::PointerButton {
+					pos,
+					button,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+				egui::Event::PointerButton {
+					pos,
+					button,
+					pressed: false,
+					modifiers: egui::Modifiers::NONE,
+				},
+			]
+		};
+		frame(&mut menu, vec![]).drop_without_applying_deltas();
+		let disabled = frame(&mut menu, vec![]);
+		assert!(
+			disabled.platform_output.commands.is_empty(),
+			"disabled server info/view icons produced a clipboard command"
+		);
+		disabled.drop_without_applying_deltas();
+
+		menu.server_info = true;
+		menu.view_icons = true;
+		let menu_output = frame(&mut menu, vec![]);
+		let info_pos = menu_output
+			.shapes
+			.iter()
+			.find_map(|shape| match shape {
+				egui::Shape::Text(text) if text.galley.text() == "Copy Server Info" => {
+					Some(text.pos + text.galley.rect.center().to_vec2())
+				}
+				_ => None,
+			})
+			.expect("server info action");
+		let icon_pos = menu_output
+			.shapes
+			.iter()
+			.find_map(|shape| match shape {
+				egui::Shape::Text(text) if text.galley.text() == "Copy Guild Icon URL" => {
+					Some(text.pos + text.galley.rect.center().to_vec2())
+				}
+				_ => None,
+			})
+			.expect("guild icon action");
+		menu_output.drop_without_applying_deltas();
+		let info_click = frame(&mut menu, click(info_pos, egui::PointerButton::Primary));
+		assert!(
+			info_click
+				.platform_output
+				.commands
+				.iter()
+				.any(|command| matches!(
+					command,
+					egui::OutputCommand::CopyText(text) if text.contains(&state.guilds[0].name)
+				)),
+			"server info did not reach the clipboard sink"
+		);
+		info_click.drop_without_applying_deltas();
+		let icon_click = frame(&mut menu, click(icon_pos, egui::PointerButton::Primary));
+		let expected = format!(
+			"https://cdn.discordapp.com/icons/{}/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png?size=4096",
+			guild.0
+		);
+		assert!(
+			icon_click
+				.platform_output
+				.commands
+				.iter()
+				.any(|command| matches!(
+					command,
+					egui::OutputCommand::CopyText(text) if text == &expected
+				)),
+			"guild icon URL did not reach the clipboard sink"
+		);
+		icon_click.drop_without_applying_deltas();
 	}
 }
