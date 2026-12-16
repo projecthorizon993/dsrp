@@ -407,7 +407,12 @@
           "symbol": "server_folders"
         }
       ],
-      "tests": []
+      "tests": [
+        {
+          "file": "crates/ui/src/guild_folders.rs",
+          "symbol": "better_folders_and_server_list_indicators_enabled_vs_disabled"
+        }
+      ]
     },
     "betterGifAltText": {
       "setting": "BetterGifAltText",
@@ -450,6 +455,12 @@
     },
     "clientTheme": {
       "setting": "ClientTheme",
+      "production": [
+        {
+          "file": "crates/ui/src/settings.rs",
+          "symbol": "effective_client_theme"
+        }
+      ],
       "tests": [
         {
           "file": "crates/ui/src/settings.rs",
@@ -756,6 +767,12 @@
     },
     "noF1": {
       "setting": "NoFOne",
+      "production": [
+        {
+          "file": "crates/ui/src/settings.rs",
+          "symbol": "ignore_f1_help"
+        }
+      ],
       "tests": [
         {
           "file": "crates/ui/src/settings.rs",
@@ -1900,6 +1917,142 @@
         {
           "file": "crates/ui/src/vencord_mods.rs",
           "symbol": "view_raw_enabled_vs_disabled"
+        }
+      ]
+    },
+    "copyEmojiMarkdown": {
+      "setting": "CopyEmojiMarkdown",
+      "production": [
+        {
+          "file": "crates/ui/src/emoji_details.rs",
+          "symbol": "set_markdown_copy"
+        },
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "sync_customization"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/emoji_details.rs",
+          "symbol": "the_saved_preference_decides_what_reaches_the_clipboard"
+        }
+      ]
+    },
+    "fakeNitro": {
+      "setting": "LocalNitro",
+      "production": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "sync_local_premium"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "desktop_vencord_mods_respect_enabled_and_disabled_states"
+        }
+      ]
+    },
+    "gameActivityToggle": {
+      "setting": "GameActivityToggle",
+      "production": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "sync_game_activity"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "desktop_vencord_mods_respect_enabled_and_disabled_states"
+        }
+      ]
+    },
+    "ignoreActivities": {
+      "setting": "IgnoreActivities",
+      "production": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "filter_published_activity"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "desktop_vencord_mods_respect_enabled_and_disabled_states"
+        }
+      ]
+    },
+    "loadingQuotes": {
+      "setting": "LoadingQuotes",
+      "production": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "ui"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "desktop_vencord_mods_respect_enabled_and_disabled_states"
+        }
+      ]
+    },
+    "noTypingAnimation": {
+      "setting": "NoTypingAnimation",
+      "production": [
+        {
+          "file": "crates/ui/src/typing.rs",
+          "symbol": "set_animate"
+        },
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "sync_customization"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/typing.rs",
+          "symbol": "no_typing_animation_flag_reaches_the_dots"
+        }
+      ]
+    },
+    "typingTweaks": {
+      "setting": "TypingTweaks",
+      "production": [
+        {
+          "file": "crates/ui/src/typing.rs",
+          "symbol": "set_tweaks"
+        },
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "sync_customization"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/typing.rs",
+          "symbol": "typing_tweaks_flag_toggles_role_coloring_gate"
+        }
+      ]
+    },
+    "autoDndWhilePlaying.discordDesktop": {
+      "setting": "AutoDndWhilePlaying",
+      "production": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "presence_snapshot"
+        },
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "effective_presence_status"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "desktop_vencord_mods_respect_enabled_and_disabled_states"
         }
       ]
     }

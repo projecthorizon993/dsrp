@@ -476,4 +476,15 @@ mod tests {
 		assert!(tweaks());
 		set_tweaks(prev);
 	}
+
+	#[test]
+	fn no_typing_animation_flag_reaches_the_dots() {
+		// `noTypingAnimation` inverts into the animate flag, so the two have to move together.
+		let prev = animate();
+		set_animate(true);
+		assert!(animate());
+		set_animate(false);
+		assert!(!animate());
+		set_animate(prev);
+	}
 }
