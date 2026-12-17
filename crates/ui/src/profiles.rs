@@ -7,9 +7,9 @@ use crate::{
 	markdown::FormatCache,
 };
 use client_core::{State, profile::ProfileView};
-use std::collections::BTreeMap;
 use egui::{Color32, CornerRadius, Pos2, Rect, RichText, Stroke, UiBuilder, Vec2, pos2, vec2};
 use model::{Id, User};
+use std::collections::BTreeMap;
 
 /// Voice presence follows the person across views, using only known, visible calls.
 pub(crate) fn voice_users(state: &State) -> std::collections::BTreeSet<Id> {
@@ -2517,7 +2517,7 @@ impl ProfileSession {
 		)
 	}
 	pub(crate) fn decoded_permissions(&self, bitfield: u64) -> Vec<&'static str> {
-		crate::vencord_mods::decode_permissions(bitfield, self.permissions_viewer.into()))
+		crate::vencord_mods::decode_permissions(bitfield, self.permissions_viewer.into())
 	}
 	pub(crate) fn avatar_cdn_url(&self, user: &User) -> Option<String> {
 		let hash = user.avatar.as_deref()?;
@@ -5255,7 +5255,11 @@ mod tests {
 
 		let mut session = ProfileSession::default();
 		session.usrbg_map = BTreeMap::from([(7, "https://usrbg.test/7.png".to_owned())]);
-		assert_eq!(session.usrbg_banner(&profile), None, "disabled paints nothing");
+		assert_eq!(
+			session.usrbg_banner(&profile),
+			None,
+			"disabled paints nothing"
+		);
 		session.usrbg = true;
 		assert_eq!(
 			session.usrbg_banner(&profile).as_deref(),
