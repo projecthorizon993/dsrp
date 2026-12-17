@@ -5694,6 +5694,10 @@ mod tests {
 			primary_guild: None,
 		}];
 		let parsed = Formatted::parse("<@42> <@!43> `<@44>` \\<@45>");
+		// `<@!43>` is the legacy username mention, which only resolves to its raw id under
+		// `validUser`. The flag is a process global, so this test states its own expectation
+		// instead of inheriting whatever a parallel test last left behind.
+		crate::timeline::set_valid_user(true);
 		for dark in [true, false] {
 			ctx.set_visuals(if dark {
 				egui::Visuals::dark()
@@ -5732,6 +5736,7 @@ mod tests {
 				output.drop_without_applying_deltas();
 			}
 		}
+		crate::timeline::set_valid_user(false);
 	}
 
 	#[test]
@@ -6027,10 +6032,11 @@ mod tests {
 		set_shiki_codeblocks(false);
 
 		// `fixCodeblockGap` changes the frame margin, so the same code block paints a different
-		// height when it is on.
+		// height when it is on. One context is reused for both readings: a second
+		// `Context::default()` on the same thread re-enters the texture manager.
+		let ctx = egui::Context::default();
 		let rect = |fix: bool| {
 			set_fix_codeblock_gap(fix);
-			let ctx = egui::Context::default();
 			let mut painted = egui::Rect::NOTHING;
 			let _ = ctx.run_ui(
 				egui::RawInput {

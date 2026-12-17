@@ -7,6 +7,7 @@ use crate::{
 	markdown::FormatCache,
 };
 use client_core::{State, profile::ProfileView};
+use std::collections::BTreeMap;
 use egui::{Color32, CornerRadius, Pos2, Rect, RichText, Stroke, UiBuilder, Vec2, pos2, vec2};
 use model::{Id, User};
 
@@ -2301,6 +2302,9 @@ pub struct ProfileSession {
 	pub(crate) better_role_context: bool,
 	pub(crate) review_db: bool,
 	pub(crate) mutual_group_dms: bool,
+	pub(crate) usrbg: bool,
+	/// Local USRBG banner map, `user id -> CDN url`, consulted only when `usrbg` is on.
+	pub(crate) usrbg_map: BTreeMap<u64, String>,
 	pub(crate) reviews: Vec<(String, String)>,
 }
 
@@ -2472,6 +2476,18 @@ impl ProfileSession {
 	pub fn drain_effects(&mut self) -> Vec<ProfileEffect> {
 		std::mem::take(&mut self.pending)
 	}
+	/// usrbg: the banner the card paints, falling back to a local USRBG entry when the
+	/// profile carries no banner of its own.
+	pub(crate) fn usrbg_banner(&self, data: &model::UserProfile) -> Option<String> {
+		let nitro = data.banner_url();
+		crate::vencord_mods::resolve_usrbg_banner(
+			data.user.id.0,
+			nitro.as_deref(),
+			&self.usrbg_map,
+			self.usrbg.into(),
+		)
+		.map(str::to_owned)
+	}
 	pub(crate) fn effective_theme_colors(
 		&self,
 		data: Option<&model::UserProfile>,
@@ -2501,7 +2517,7 @@ impl ProfileSession {
 		)
 	}
 	pub(crate) fn decoded_permissions(&self, bitfield: u64) -> Vec<&'static str> {
-		crate::vencord_mods::decode_permissions(bitfield, self.permissions_viewer.into())
+		crate::vencord_mods::decode_permissions(bitfield, self.permissions_viewer.into()))
 	}
 	pub(crate) fn avatar_cdn_url(&self, user: &User) -> Option<String> {
 		let hash = user.avatar.as_deref()?;
@@ -2928,7 +2944,10 @@ pub fn show_with_session(
 		}
 
 		// Header: banner, overlapping avatar with presence, badge pill.
-		let has_banner = data.as_ref().and_then(|d| d.banner_url()).is_some();
+		// usrbg supplies the banner for a profile that has none of its own, so the card senses
+		// clicks and paints the fallback exactly as it would a Nitro banner.
+		let usrbg_banner = data.and_then(|d| session.usrbg_banner(d));
+		let has_banner = usrbg_banner.is_some();
 		let sense = if has_banner {
 			egui::Sense::click()
 		} else {
@@ -3013,8 +3032,7 @@ pub fn show_with_session(
 			});
 			if banner_response.clicked()
 				&& !pointer_interact_in_subwidgets
-				&& let Some(data) = data
-				&& let Some(url) = data.banner_url()
+				&& let Some(url) = usrbg_banner
 			{
 				action = Some(Action::Banner(model::EmbedMedia {
 					url: Some(url),
@@ -5209,5 +5227,48 @@ mod tests {
 			session.mutual_group_dm_channels(&group_state, target.id),
 			vec![(Id(888_888), "Study Group".to_owned())]
 		);
+	}
+
+	#[test]
+	fn usrbg_fills_a_missing_banner_only_when_enabled() {
+		let state = test_support::demo_state();
+		let mut user = state.user.clone().unwrap();
+		user.id = Id(7);
+		let profile = model::UserProfile {
+			user: user.clone(),
+			username: user.name.clone(),
+			global_name: None,
+			banner: None,
+			accent_color: None,
+			bio: String::new(),
+			pronouns: String::new(),
+			badges: Vec::new(),
+			connections: Vec::new(),
+			mutual_guilds: Vec::new(),
+			mutual_friends: Vec::new(),
+			guild: None,
+			theme_colors: None,
+			clan: None,
+			board: None,
+			limited: false,
+		};
+
+		let mut session = ProfileSession::default();
+		session.usrbg_map = BTreeMap::from([(7, "https://usrbg.test/7.png".to_owned())]);
+		assert_eq!(session.usrbg_banner(&profile), None, "disabled paints nothing");
+		session.usrbg = true;
+		assert_eq!(
+			session.usrbg_banner(&profile).as_deref(),
+			Some("https://usrbg.test/7.png")
+		);
+
+		// A profile with its own banner keeps it: the fallback never overwrites.
+		let mut owned = profile.clone();
+		owned.banner = Some("0123456789abcdef0123456789abcdef".to_owned());
+		let url = session
+			.usrbg_banner(&owned)
+			.expect("a real banner still paints");
+		assert!(url.contains("/banners/"), "{url}");
+		assert!(!url.contains("usrbg.test"), "{url}");
 	}
 }

@@ -4326,6 +4326,7 @@ impl MessagingUi {
 		self.profile.better_role_context = self.better_role_context;
 		self.profile.review_db = self.review_db;
 		self.profile.mutual_group_dms = self.mutual_group_dms;
+		self.profile.usrbg = self.usrbg;
 		for picker in [&mut self.emoji_picker, &mut self.reaction_picker] {
 			picker.fav_emoji_first = self.fav_emoji_first;
 			picker.expression_cloner = self.expression_cloner;

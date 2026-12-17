@@ -2562,8 +2562,13 @@ mod tests {
 		assert!(!crate::vencord_mods::should_show_full_search_context(
 			view.full_search_context.into()
 		));
-		let ctx = egui::Context::default();
-		design::apply(&ctx);
+		// Each round gets its own context: egui remembers a popup it already opened, so a second
+		// open in the same context would toggle the first menu closed instead of showing it.
+		let mut context_for = || {
+			let ctx = egui::Context::default();
+			design::apply(&ctx);
+			ctx
+		};
 		let hit = model::SearchHit {
 			id: Id(1 << 22),
 			channel: Id(1),
@@ -2586,7 +2591,7 @@ mod tests {
 			..State::default()
 		};
 		let mut target = None;
-		let mut frame = |view: &mut SearchUi, events| {
+		let mut frame = |view: &mut SearchUi, ctx: &egui::Context, events| {
 			let mut output = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
@@ -2634,11 +2639,15 @@ mod tests {
 				},
 			]
 		};
-		frame(&mut view, vec![]).drop_without_applying_deltas();
-		frame(&mut view, vec![]).drop_without_applying_deltas();
-		frame(&mut view, click(card, egui::PointerButton::Secondary))
-			.drop_without_applying_deltas();
-		let menu = frame(&mut view, vec![]);
+		let disabled_ctx = context_for();
+		frame(&mut view, &disabled_ctx, vec![]).drop_without_applying_deltas();
+		frame(
+			&mut view,
+			&disabled_ctx,
+			click(card, egui::PointerButton::Secondary),
+		)
+		.drop_without_applying_deltas();
+		let menu = frame(&mut view, &disabled_ctx, vec![]);
 		let label = crate::i18n::translate("timeline-message-actions-copy-message-id");
 		let menu_text: Vec<_> = menu
 			.shapes
@@ -2657,10 +2666,15 @@ mod tests {
 		assert!(crate::vencord_mods::should_show_full_search_context(
 			view.full_search_context.into()
 		));
-		frame(&mut view, vec![]).drop_without_applying_deltas();
-		frame(&mut view, click(card, egui::PointerButton::Secondary))
-			.drop_without_applying_deltas();
-		let menu = frame(&mut view, vec![]);
+		let enabled_ctx = context_for();
+		frame(&mut view, &enabled_ctx, vec![]).drop_without_applying_deltas();
+		frame(
+			&mut view,
+			&enabled_ctx,
+			click(card, egui::PointerButton::Secondary),
+		)
+		.drop_without_applying_deltas();
+		let menu = frame(&mut view, &enabled_ctx, vec![]);
 		let action = menu
 			.shapes
 			.iter()
@@ -2672,7 +2686,7 @@ mod tests {
 			})
 			.unwrap_or_else(|| panic!("full search context menu is missing {label}"));
 		menu.drop_without_applying_deltas();
-		let copied = frame(&mut view, click(action, egui::PointerButton::Primary));
+		let copied = frame(&enabled_ctx, click(action, egui::PointerButton::Primary));
 		assert!(
 			copied
 				.platform_output

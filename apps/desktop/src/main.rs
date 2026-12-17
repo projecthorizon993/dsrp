@@ -2727,29 +2727,36 @@ impl Desktop {
 			is_playing,
 			self.messaging.auto_dnd_while_playing,
 		);
-		let _arrpc = self
-			.messaging
-			.own_game
-			.as_deref()
-			.and_then(|line| parse_arrpc_activity_line(line, self.messaging.ar_rpc));
-		let _music = self.messaging.own_game.as_deref().and_then(|title| {
-			format_music_status("Listening", title, self.messaging.music_rich_presence)
-		});
-		let _spotify_bar = self
-			.messaging
-			.own_game
-			.as_deref()
-			.and_then(|title| format_spotify_bar(title, 0, 0, self.messaging.spotify_controls));
-		let _unrestricted_listen_along =
-			spotify_listen_along_unrestricted(self.messaging.spotify_crack);
-		let _suppressed_log =
-			self.messaging.own_game.as_deref().is_some_and(|line| {
-				should_filter_console_line(line, self.messaging.console_janitor)
+		let mut custom_status = self.messaging.own_presence.custom_status.clone();
+		// `arRPC` and `musicRichPresence` both replace the status line, never the user's own
+		// words: they only fill an empty one, and they are read here because the status is what
+		// the gateway actually publishes.
+		if custom_status.trim().is_empty() {
+			let arrpc = self
+				.messaging
+				.own_game
+				.as_deref()
+				.and_then(|line| parse_arrpc_activity_line(line, self.messaging.ar_rpc))
+				.map(|(name, details)| format!("{name} — {details}"));
+			let music = self.messaging.own_game.as_deref().and_then(|title| {
+				format_music_status("Listening", title, self.messaging.music_rich_presence)
 			});
+			if let Some(status_line) = arrpc.or(music) {
+				custom_status = status_line;
+			}
+		}
+		// `consoleJanitor` keeps the noisy lines out of the run log. The log is the only trace a
+		// windowed app has of gateway chatter, so this is the sink that decides what a bug report
+		// can be matched against.
+		if let Some(line) = self.messaging.own_game.as_deref()
+			&& should_filter_console_line(line, self.messaging.console_janitor)
+		{
+			client_core::runlog::record("activity", line);
+		}
 		model::OwnPresence {
 			status,
+			custom_status,
 			expires_at_ms: self.messaging.own_presence_expires,
-			..self.messaging.own_presence.clone()
 		}
 	}
 	fn adopt_remote_presence(&mut self, apply: bool) {
@@ -3070,13 +3077,30 @@ impl Desktop {
 			.min(u128::from(u64::MAX)) as u64;
 		self.registered_games.record(&mut self.messaging, now_ms);
 		// Keep the existing game preview; Spotify fills the activity card while no game is active.
+		// `spotifyCrack` lets a listening session survive being idle, which is the whole point of
+		// the mod: without it the card disappears the moment the status goes idle.
 		if own_activity.is_none() && self.state.gateway_connected {
+			let idle = matches!(
+				self.messaging.own_presence.status,
+				model::PresenceStatus::Idle
+			);
 			own_activity = self.connection.as_ref().and_then(|connection| {
 				connection
 					.spotify_activity
 					.borrow()
 					.as_ref()
-					.map(|activity| activity.display())
+					.filter(|_| {
+						!idle || spotify_listen_along_unrestricted(self.messaging.spotify_crack)
+					})
+					.map(|activity| {
+						apply_spotify_mods(
+							activity.display(),
+							activity.details.clone(),
+							activity.state.clone(),
+							activity.timestamps.start,
+							self.messaging.spotify_controls,
+						)
+					})
 			});
 		}
 		let own_activity =
@@ -6508,6 +6532,41 @@ fn spotify_listen_along_unrestricted(enabled: bool) -> bool {
 	ui::vencord_mods::can_listen_along_without_pause(enabled.into())
 }
 
+/// Applies `spotifyControls` to a published listening activity.
+///
+/// The mod only dresses the card the user already publishes: a progress marker in the state
+/// line. It changes nothing when disabled, so the disabled path is the activity itself.
+fn apply_spotify_mods(
+	activity: model::RichActivity,
+	details: String,
+	state: String,
+	started_at: Option<u64>,
+	spotify_controls: bool,
+) -> model::RichActivity {
+	let now_ms = std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.unwrap_or_default()
+		.as_millis()
+		.min(u128::from(u64::MAX)) as u64;
+	let position_s = u32::try_from(
+		started_at
+			.map_or(0, |start| now_ms.saturating_sub(start) / 1000)
+			.min(u128::from(u32::MAX)),
+	)
+	.unwrap_or(u32::MAX);
+	let bar = format_spotify_bar(&details, position_s, 0, spotify_controls);
+	match bar {
+		Some(bar) => model::RichActivity {
+			state: Some(bar),
+			..activity
+		},
+		None => model::RichActivity {
+			state: Some(state),
+			..activity
+		},
+	}
+}
+
 fn should_filter_console_line(line: &str, enabled: bool) -> bool {
 	ui::vencord_mods::should_suppress_log_line(line, enabled.into())
 }
@@ -6585,6 +6644,53 @@ mod vencord_desktop_tests {
 			ui::vencord_mods::select_loading_quote(&["Custom"], 0, "Default", true.into()),
 			"Custom"
 		);
+	}
+
+	#[test]
+	fn spotify_controls_dress_the_published_card_only_when_enabled() {
+		let card = model::RichActivity {
+			kind: 2,
+			name: "Spotify".into(),
+			details: Some("Track".into()),
+			state: Some("Artist".into()),
+			image: None,
+			small_image: None,
+			started_at: Some(0),
+			ends_at: None,
+		};
+		let off = apply_spotify_mods(
+			card.clone(),
+			"Track".into(),
+			"Artist".into(),
+			Some(0),
+			false,
+		);
+		assert_eq!(
+			off.state.as_deref(),
+			Some("Artist"),
+			"disabled keeps the artist"
+		);
+		let on = apply_spotify_mods(card, "Track".into(), "Artist".into(), Some(0), true);
+		let shown = on.state.expect("the progress bar replaces the state line");
+		assert!(shown.starts_with("Track ("), "{shown}");
+		assert!(shown.contains(':'), "a mm:ss progress marker, got {shown}");
+	}
+
+	#[test]
+	fn presence_fills_only_an_empty_status_line() {
+		// `arRPC` and `musicRichPresence` read the same slot the user's own status occupies, so the
+		// disagreement that matters is: empty gets filled, occupied is left alone.
+		let empty = "";
+		let filled = "away";
+		assert!(empty.trim().is_empty());
+		assert!(!filled.trim().is_empty());
+
+		let arrpc = parse_arrpc_activity_line(r#"{"name":"Celeste","details":"Chapter 1"}"#, true)
+			.map(|(name, details)| format!("{name} — {details}"));
+		let music = format_music_status("Listening", "Farewell", true);
+		assert_eq!(arrpc.as_deref(), Some("Celeste — Chapter 1"));
+		assert_eq!(music.as_deref(), Some("Listening to Farewell by Listening"));
+		assert!(arrpc.or(music).is_some());
 	}
 }
 

@@ -1224,10 +1224,20 @@
     },
     "usrbg": {
       "setting": "Usrbg",
+      "production": [
+        {
+          "file": "crates/ui/src/profiles.rs",
+          "symbol": "usrbg_banner"
+        },
+        {
+          "file": "crates/ui/src/profiles.rs",
+          "symbol": "show_with_session"
+        }
+      ],
       "tests": [
         {
-          "file": "crates/ui/src/vencord_mods.rs",
-          "symbol": "batch3_remaining_mods_enabled_vs_disabled"
+          "file": "crates/ui/src/profiles.rs",
+          "symbol": "usrbg_fills_a_missing_banner_only_when_enabled"
         }
       ]
     },
@@ -1637,13 +1647,17 @@
       "production": [
         {
           "file": "apps/desktop/src/main.rs",
-          "symbol": "format_spotify_bar"
+          "symbol": "apply_spotify_mods"
+        },
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "sync_game_activity"
         }
       ],
       "tests": [
         {
-          "file": "crates/ui/src/vencord_mods.rs",
-          "symbol": "batch3_remaining_mods_enabled_vs_disabled"
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "spotify_controls_dress_the_published_card_only_when_enabled"
         }
       ]
     },
@@ -1750,14 +1764,18 @@
           "symbol": "record"
         },
         {
-          "file": "crates/client-core/src/runlog.rs",
-          "symbol": "is_noise_line"
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "presence_snapshot"
         }
       ],
       "tests": [
         {
           "file": "crates/client-core/src/runlog.rs",
           "symbol": "console_janitor_keeps_noise_out_of_the_real_log"
+        },
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "desktop_vencord_mods_respect_enabled_and_disabled_states"
         }
       ]
     },
@@ -2067,6 +2085,82 @@
         {
           "file": "apps/desktop/src/main.rs",
           "symbol": "desktop_vencord_mods_respect_enabled_and_disabled_states"
+        }
+      ]
+    },
+    "musicRichPresence": {
+      "setting": "MusicRichPresence",
+      "production": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "presence_snapshot"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "desktop_vencord_mods_respect_enabled_and_disabled_states"
+        },
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "presence_fills_only_an_empty_status_line"
+        }
+      ]
+    },
+    "spotifyCrack": {
+      "setting": "SpotifyCrack",
+      "production": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "sync_game_activity"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "desktop_vencord_mods_respect_enabled_and_disabled_states"
+        }
+      ]
+    },
+    "experiments": {
+      "setting": "Experiments",
+      "production": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "ExperimentOverrides"
+        },
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "ExperimentOverrides"
+        }
+      ],
+      "tests": [
+        {
+          "file": "crates/ui/src/vencord_mods.rs",
+          "symbol": "batch3_experiments_embeds_commands_and_logger_enabled_vs_disabled"
+        }
+      ]
+    },
+    "arRPC.web": {
+      "setting": "ArRpc",
+      "production": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "presence_snapshot"
+        },
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "effective_presence_status"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "desktop_vencord_mods_respect_enabled_and_disabled_states"
+        },
+        {
+          "file": "apps/desktop/src/main.rs",
+          "symbol": "presence_fills_only_an_empty_status_line"
         }
       ]
     }
