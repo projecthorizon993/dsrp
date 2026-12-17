@@ -63,14 +63,18 @@ impl StartupTimings {
 	/// Records the first painted UI frame as the final startup phase.
 	///
 	/// The frame boundary is the only place the desktop host can observe the end of startup, so
-	/// the host calls this on every frame and it does its work exactly once.
+	/// the host calls this on every frame and it does its work exactly once. The phase is written
+	/// before the guard closes, otherwise the very record this adds would be dropped.
 	pub fn first_frame(&mut self) {
 		if self.frame_seen {
 			return;
 		}
-		self.frame_seen = true;
 		self.elapsed = self.elapsed_ms();
-		self.record("frame");
+		let now = Instant::now();
+		let duration = u64::try_from(now.duration_since(self.last).as_millis()).unwrap_or(u64::MAX);
+		self.last = now;
+		self.phases.push(("frame", duration));
+		self.frame_seen = true;
 	}
 
 	/// Writes one summary line to the run log and returns it. Later calls are no-ops.
