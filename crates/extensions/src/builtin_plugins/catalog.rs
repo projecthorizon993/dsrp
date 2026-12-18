@@ -317,8 +317,8 @@ pub const ALL: &[Plugin] = &[
 		id: "experiments",
 		name: "Experiments",
 		description: "Enable Access to Experiments & other dev-only features in Discord!",
-		port: Port::NativeOptIn,
-		note: "Supports local experiment bucket overrides",
+		port: Port::Partial,
+		note: "No experiment source exists to gate: this client receives no rollout or experiment buckets from Discord, so the local override map has nothing to read. Reachable as a preference only, with no production caller",
 		setting: Some(Setting::Experiments),
 	},
 	Plugin {

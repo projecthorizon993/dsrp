@@ -2686,7 +2686,11 @@ mod tests {
 			})
 			.unwrap_or_else(|| panic!("full search context menu is missing {label}"));
 		menu.drop_without_applying_deltas();
-		let copied = frame(&enabled_ctx, click(action, egui::PointerButton::Primary));
+		let copied = frame(
+			&mut view,
+			&enabled_ctx,
+			click(action, egui::PointerButton::Primary),
+		);
 		assert!(
 			copied
 				.platform_output
