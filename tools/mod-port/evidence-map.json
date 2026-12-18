@@ -759,8 +759,8 @@
       ],
       "tests": [
         {
-          "file": "crates/ui/src/join_server.rs",
-          "symbol": "new_guild_settings_enabled_vs_disabled"
+          "file": "crates/ui/src/settings.rs",
+          "symbol": "settings_vencord_mods_respect_enabled_and_disabled_states"
         }
       ]
     },
@@ -1325,11 +1325,7 @@
       "production": [
         {
           "file": "crates/ui/src/attachments.rs",
-          "symbol": "show_subset"
-        },
-        {
-          "file": "crates/ui/src/vencord_mods.rs",
-          "symbol": "should_blur_nsfw"
+          "symbol": "file_card"
         }
       ],
       "tests": [
@@ -1446,11 +1442,7 @@
       "production": [
         {
           "file": "crates/ui/src/attachments.rs",
-          "symbol": "media_menu"
-        },
-        {
-          "file": "crates/ui/src/vencord_mods.rs",
-          "symbol": "should_keep_image_links"
+          "symbol": "viewer"
         }
       ],
       "tests": [
@@ -1533,11 +1525,7 @@
       "production": [
         {
           "file": "crates/ui/src/attachments.rs",
-          "symbol": "show_subset"
-        },
-        {
-          "file": "crates/ui/src/vencord_mods.rs",
-          "symbol": "should_disable_mosaic"
+          "symbol": "file_card"
         }
       ],
       "tests": [
@@ -2005,7 +1993,7 @@
       "production": [
         {
           "file": "apps/desktop/src/main.rs",
-          "symbol": "ui"
+          "symbol": "select_loading_quote"
         }
       ],
       "tests": [

@@ -96,6 +96,68 @@ test('production source drops cfg(test) modules and test files only', () => {
 	assert.equal(productionSource(root, 'crates/ui/src/composer_tests.rs'), '');
 });
 
+test('a production symbol must be reached, not merely defined', async () => {
+	const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import('node:fs');
+	const { tmpdir } = await import('node:os');
+	const { join } = await import('node:path');
+	const { validateEvidence } = await import('./lib/evidence-map.mjs');
+
+	// The rule that caught ~20 mods whose "production evidence" was a helper nothing called:
+	// `hasSymbol` was happy because the function existed, and nothing ever ran it.
+	const sandbox = mkdtempSync(join(tmpdir(), 'evidence-gate-'));
+	try {
+		mkdirSync(join(sandbox, 'tools', 'mod-port'), { recursive: true });
+		writeFileSync(
+			join(sandbox, 'reach.rs'),
+			[
+				'pub fn called_fn() {}',
+				'pub fn orphan_fn() {}',
+				'pub fn use_them() {',
+				'    called_fn();',
+				'}',
+				'#[cfg(test)]',
+				'mod tests {',
+				'    fn use_them() {',
+				'        orphan_fn();',
+				'    }',
+				'}',
+			].join('\n'),
+		);
+		writeFileSync(
+			join(sandbox, 'tools', 'mod-port', 'evidence-map.json'),
+			JSON.stringify({
+				version: 1,
+				entries: {
+					reached: {
+						setting: 'Reached',
+						production: [{ file: 'reach.rs', symbol: 'called_fn' }],
+						tests: [{ file: 'reach.rs', symbol: 'use_them' }],
+					},
+					orphan: {
+						setting: 'Orphan',
+						production: [{ file: 'reach.rs', symbol: 'orphan_fn' }],
+						tests: [{ file: 'reach.rs', symbol: 'use_them' }],
+					},
+				},
+			}),
+		);
+		const { failures } = validateEvidence(sandbox, [
+			{ id: 'reached', setting: 'Reached', port: 'NativeOptIn' },
+			{ id: 'orphan', setting: 'Orphan', port: 'NativeOptIn' },
+		]);
+		assert.ok(
+			failures.some((line) => line.startsWith('orphan: production symbol orphan_fn')),
+			`a helper only tests call must fail the gate, got: ${failures.join(' | ')}`,
+		);
+		assert.ok(
+			!failures.some((line) => line.startsWith('reached:')),
+			`a reached function must pass, got: ${failures.join(' | ')}`,
+		);
+	} finally {
+		rmSync(sandbox, { recursive: true, force: true });
+	}
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
 	try {

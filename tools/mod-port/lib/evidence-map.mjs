@@ -3,7 +3,7 @@
 // A catalog entry is not evidence. The compiler cannot see a preference that is read nowhere,
 // so this module checks the claim against the tree: the production references, the tests that
 // exercise them, and the persistence plumbing for every option.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const SKIP_TEST_FILES = /_tests\.rs$/;
@@ -284,7 +284,72 @@ function checkReference(root, pluginId, kind, reference, failures) {
 	}
 	if (!hasSymbol(source, reference.symbol)) {
 		failures.push(`${pluginId}: ${kind} symbol ${reference.symbol} is absent from ${reference.file}`);
+		return;
 	}
+	// A symbol that exists but is never reached is not evidence. This is what let a preference
+	// plus an orphan helper pass as a production sink: the function existed in the stripped
+	// source, so `hasSymbol` was happy, and nothing ever called it. A function must have a call
+	// site; a field or enum variant only has to be read or constructed somewhere.
+	if (kind === 'production' && !isUsed(root, source, reference.symbol)) {
+		failures.push(`${pluginId}: production symbol ${reference.symbol} is never called from ${reference.file} or any other production file`);
+	}
+}
+
+/// Every Rust file under the workspace, minus vendored and build output directories.
+///
+/// The call-site check has to look beyond the file that defines a symbol: a wrapper in one
+/// module is usually where the real call lives.
+function listProductionFiles(root) {
+	const found = [];
+	const walk = (directory) => {
+		let entries;
+		try {
+			entries = readdirSync(directory, { withFileTypes: true });
+		} catch {
+			return;
+		}
+		for (const entry of entries) {
+			const path = join(directory, entry.name);
+			if (entry.isDirectory()) {
+				if (entry.name === 'vendor' || entry.name === 'target' || entry.name === 'node_modules') continue;
+				walk(path);
+			} else if (entry.name.endsWith('.rs')) {
+				found.push(path.slice(root.length + 1).split('\\').join('/'));
+			}
+		}
+	};
+	walk(root);
+	return found;
+}
+
+/// Whether `symbol` is reached from production code.
+///
+/// Functions need a call site; anything else (a preference field, an enum variant) only has to
+/// be read or constructed, because that is what "reached" means for data. Neither its own
+/// declaration nor test code counts.
+function isUsed(root, definingSource, symbol) {
+	const declaration = new RegExp(`\\b(fn|struct|enum|const|static|type)\\s+${symbol}\\b|\\b${symbol}\\s*:`);
+	const mention = new RegExp(`(^|[^A-Za-z0-9_])${symbol}\\b`);
+	const searching = (line) => {
+		if (line.trim().startsWith('///') || line.trim().startsWith('//')) return false;
+		if (declaration.test(line)) return false;
+		return mention.test(line);
+	};
+	for (const line of definingSource.split('\n')) {
+		if (searching(line)) return true;
+	}
+	for (const file of listProductionFiles(root)) {
+		let source;
+		try {
+			source = productionSource(root, file);
+		} catch {
+			continue;
+		}
+		for (const line of source.split('\n')) {
+			if (searching(line)) return true;
+		}
+	}
+	return false;
 }
 
 function checkOption(root, pluginId, option, failures) {
