@@ -475,10 +475,8 @@ pub(crate) fn show_subset(
 						let response = audio.show(ui, message, attachment);
 						surface.keep(&response);
 						if attachment.is_voice_message() {
-							if download.voice_download {
-								if ui.small_button("Save voice").clicked() {
-									download.request = Some(attachment.clone());
-								}
+							if download.voice_download && ui.small_button("Save voice").clicked() {
+								download.request = Some(attachment.clone());
 							}
 							response.context_menu(|ui| {
 								download_button(ui, attachment, download, demo);
