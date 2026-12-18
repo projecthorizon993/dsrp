@@ -6412,7 +6412,6 @@ mod tests {
 							(false, &mut None),
 							None,
 							(false, &mut None),
-							(false, &mut None),
 							false,
 							None,
 						)
@@ -10950,7 +10949,7 @@ mod tests {
 		);
 		let ctx = egui::Context::default();
 		crate::design::apply(&ctx);
-		let painted = |view: &mut TimelineView| {
+		let mut painted = |view: &mut TimelineView| {
 			let labels = paint_timeline(&ctx, view, &mut state, 0);
 			labels.keys().any(|label| label.contains('♛'))
 		};
@@ -10965,12 +10964,18 @@ mod tests {
 		}
 		assert!(painted(&mut view), "the owner's row carries the crown");
 		// The crown marks the owner, not every message in a guild.
-		state.permissions.guilds.get_mut(&Id(10)).unwrap().owner = Some(Id(43));
+		{
+			let mut guild = state.permissions.guilds.get_mut(&Id(10)).unwrap();
+			guild.owner = Some(Id(43));
+		}
 		for _ in 0..3 {
 			painted(&mut view);
 		}
 		assert!(painted(&mut view), "the new owner's row carries the crown");
-		state.permissions.guilds.get_mut(&Id(10)).unwrap().owner = None;
+		{
+			let mut guild = state.permissions.guilds.get_mut(&Id(10)).unwrap();
+			guild.owner = None;
+		}
 		for _ in 0..3 {
 			painted(&mut view);
 		}

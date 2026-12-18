@@ -1281,7 +1281,7 @@ mod tests {
 			for _ in 0..10 {
 				assert!(!folders.sync_rows(&state));
 			}
-			folders.toggle(7);
+			folders.toggle_with_single_open(7, true);
 			assert!(folders.sync_rows(&state));
 			assert_eq!(
 				&*folders.rows,

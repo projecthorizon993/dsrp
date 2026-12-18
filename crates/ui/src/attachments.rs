@@ -1385,7 +1385,7 @@ mod tests {
 			reactions: None,
 			attachments: vec![voice.clone()],
 		};
-		let mut frame = |download: &mut DownloadUi, events: Vec<egui::Event>| {
+		let frame = |download: &mut DownloadUi, events: Vec<egui::Event>| {
 			let output = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
@@ -1411,8 +1411,9 @@ mod tests {
 					)
 				},
 			);
+			let shapes = output.shapes;
 			output.drop_without_applying_deltas();
-			output
+			shapes
 		};
 		// The button only exists with the mod on, so the disabled frame paints no such text.
 		let mut disabled = DownloadUi::default();
