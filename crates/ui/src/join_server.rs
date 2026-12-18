@@ -103,6 +103,7 @@ pub(super) struct JoinDialog {
 	icon_pending: bool,
 	icon_error: Option<&'static str>,
 	submitted: bool,
+	pub(crate) new_guild_settings: bool,
 }
 
 impl Default for JoinDialog {
@@ -123,6 +124,7 @@ impl Default for JoinDialog {
 			icon_pending: false,
 			icon_error: None,
 			submitted: false,
+			new_guild_settings: false,
 		}
 	}
 }

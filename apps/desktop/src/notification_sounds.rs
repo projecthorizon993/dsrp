@@ -120,6 +120,12 @@ fn samples(sound: Sound, rate: u32, current: &impl Fn() -> bool) -> Result<Vec<[
 			include_bytes!("../../../assets/sounds/discord/current-channel.mp3")
 		}
 		Sound::IncomingRing => include_bytes!("../../../assets/sounds/discord/incoming-ring.mp3"),
+		Sound::SecretIncomingRing => {
+			include_bytes!("../../../assets/sounds/discord/call-ringing-beat.mp3")
+		}
+		Sound::SecretIncomingRingSnow => {
+			include_bytes!("../../../assets/sounds/discord/call-ringing-snow-halation.mp3")
+		}
 		Sound::OutgoingRing => include_bytes!("../../../assets/sounds/discord/outgoing-ring.mp3"),
 		Sound::Mute => include_bytes!("../../../assets/sounds/discord/mute.mp3"),
 		Sound::Unmute => include_bytes!("../../../assets/sounds/discord/unmute.mp3"),
@@ -132,7 +138,11 @@ fn samples(sound: Sound, rate: u32, current: &impl Fn() -> bool) -> Result<Vec<[
 		Sound::UserJoin => include_bytes!("../../../assets/sounds/discord/user-join.mp3"),
 		Sound::UserLeave => include_bytes!("../../../assets/sounds/discord/user-leave.mp3"),
 	};
-	if bytes.len() > 128 * 1024 || !(8000..=192000).contains(&rate) {
+	let (max_bytes, max_seconds) = match sound {
+		Sound::SecretIncomingRing | Sound::SecretIncomingRingSnow => (2 * 1024 * 1024, 40),
+		_ => (128 * 1024, 6),
+	};
+	if bytes.len() > max_bytes || !(8000..=192000).contains(&rate) {
 		return Err(());
 	}
 	let mut pcm = Vec::new();
@@ -144,7 +154,7 @@ fn samples(sound: Sound, rate: u32, current: &impl Fn() -> bool) -> Result<Vec<[
 			if channels != 2
 				|| !matches!(rate, 44100 | 48000)
 				|| (source_rate != 0 && source_rate != rate)
-				|| pcm.len() + chunk.len() > rate as usize * 2 * 6
+				|| pcm.len() + chunk.len() > rate as usize * 2 * max_seconds
 			{
 				return Err("Invalid bundled notification sound");
 			}
@@ -428,5 +438,38 @@ mod tests {
 		}
 		assert!(samples(Sound::Message, 48000, &|| false).is_err());
 		assert!(samples(Sound::Message, 0, &|| true).is_err());
+	}
+
+	#[test]
+	fn secret_ringtone_variants_decode_within_their_bounded_limits() {
+		let rate = 48000;
+		for (sound, expected) in [
+			(Sound::SecretIncomingRing, (20.0, 26.0)),
+			(Sound::SecretIncomingRingSnow, (33.0, 38.0)),
+		] {
+			let cue = samples(sound, rate, &|| true).expect("secret ringtone decodes");
+			let seconds = cue.len() as f64 / f64::from(rate);
+			assert!(
+				(expected.0..expected.1).contains(&seconds),
+				"unexpected {} duration {seconds}",
+				sound_debug(sound)
+			);
+			assert!(cue.len() <= rate as usize * 40);
+			assert!(
+				cue.iter()
+					.flatten()
+					.all(|s| s.is_finite() && s.abs() <= 1.0)
+			);
+			assert!(cue.iter().flatten().any(|s| s.abs() > 0.01));
+		}
+		assert!(samples(Sound::SecretIncomingRing, 48000, &|| false).is_err());
+	}
+
+	fn sound_debug(sound: Sound) -> &'static str {
+		match sound {
+			Sound::SecretIncomingRing => "beat",
+			Sound::SecretIncomingRingSnow => "snow",
+			_ => "cue",
+		}
 	}
 }

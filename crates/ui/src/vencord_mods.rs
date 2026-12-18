@@ -19,7 +19,6 @@ pub enum ModState {
 
 impl ModState {
 	/// Returns `true` when the mod is enabled.
-	#[must_use]
 	pub const fn is_enabled(self) -> bool {
 		matches!(self, Self::Enabled)
 	}
@@ -530,12 +529,6 @@ pub const fn should_keep_image_links(state: ModState) -> bool {
 	state.is_enabled()
 }
 
-/// `unsuppressEmbeds`: returns `true` when the message context menu should offer unsuppressing embeds.
-#[must_use]
-pub const fn can_unsuppress_embeds(has_suppressed_embeds: bool, state: ModState) -> bool {
-	state.is_enabled() && has_suppressed_embeds
-}
-
 /// Per-session tracker for `hideAttachments`.
 #[derive(Debug, Default)]
 pub struct HiddenAttachments {
@@ -668,17 +661,23 @@ pub const fn should_allow_jump_without_unblock(state: ModState) -> bool {
 	state.is_enabled()
 }
 
-/// `iLoveSpam`: prevents hiding messages flagged as likely spam.
-#[must_use]
-pub const fn should_show_likely_spam(state: ModState) -> bool {
-	state.is_enabled()
-}
-
 /// `showAllMessageButtons`: always shows all message toolbar buttons without holding Shift.
 #[must_use]
 pub const fn should_show_all_message_buttons(shift_held: bool, state: ModState) -> bool {
 	state.is_enabled() || shift_held
 }
+
+pub(crate) const MAX_QUICK_REACTIONS: usize = 20;
+
+/// Serializes every test that mutates a process-wide preference flag.
+///
+/// The flags are globals (`markdown::set_fix_codeblock_gap`, `timeline::set_valid_user`,
+/// `typing::set_animate`, ...) because the code that reads them sits far below the code that
+/// owns the preference. Cargo runs a crate's tests on parallel threads, so two tests that
+/// each set a flag to its own value observe each other's unless they take turns. Serially
+/// running the mutators keeps every assertion about what a flag was.
+#[cfg(test)]
+pub(crate) static FLAG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// `moreQuickReactions`: returns the maximum number of quick reaction buttons on a message.
 #[must_use]
@@ -688,8 +687,8 @@ pub const fn quick_reaction_limit(custom_limit: usize, state: ModState) -> usize
 	}
 	if custom_limit == 0 {
 		6
-	} else if custom_limit > 20 {
-		20
+	} else if custom_limit > MAX_QUICK_REACTIONS {
+		MAX_QUICK_REACTIONS
 	} else {
 		custom_limit
 	}
@@ -697,36 +696,6 @@ pub const fn quick_reaction_limit(custom_limit: usize, state: ModState) -> usize
 
 /// Discord epoch in milliseconds (2015-01-01T00:00:00Z).
 const DISCORD_EPOCH_MS: u64 = 1_420_070_400_000;
-
-/// Latency classification for `messageLatency`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LatencyTier {
-	Normal,
-	Elevated,
-	High,
-}
-
-/// `messageLatency`: computes send-to-receive delta in ms from a Discord snowflake ID.
-#[must_use]
-pub fn message_latency_ms(
-	message_id: u64,
-	received_unix_ms: u64,
-	state: ModState,
-) -> Option<(u64, LatencyTier)> {
-	if !state.is_enabled() {
-		return None;
-	}
-	let sent_ms = (message_id >> 22).saturating_add(DISCORD_EPOCH_MS);
-	let delta = received_unix_ms.saturating_sub(sent_ms);
-	let tier = if delta >= 2_000 {
-		LatencyTier::High
-	} else if delta >= 500 {
-		LatencyTier::Elevated
-	} else {
-		LatencyTier::Normal
-	};
-	Some((delta, tier))
-}
 
 /// `mentionAvatars`: returns whether inline avatars should render beside `@user` mentions.
 #[must_use]
@@ -760,38 +729,6 @@ pub fn irc_user_color(user_id: u64, state: ModState) -> Option<[u8; 3]> {
 	let hash = fnv1a_64(&user_id.to_le_bytes());
 	let hue = (hash % 360) as f32;
 	Some(hsl_to_rgb(hue, 0.65, 0.62))
-}
-
-/// Presence dot shape for `colorSighted`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PresenceShape {
-	Circle,
-	CrescentMoon,
-	DoNotDisturbBar,
-	HollowRing,
-}
-
-/// User status kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PresenceKind {
-	Online,
-	Idle,
-	Dnd,
-	Offline,
-}
-
-/// `colorSighted`: replaces colorblind-distinct status icons with plain circles when enabled.
-#[must_use]
-pub const fn presence_shape(kind: PresenceKind, state: ModState) -> PresenceShape {
-	if state.is_enabled() {
-		return PresenceShape::Circle;
-	}
-	match kind {
-		PresenceKind::Online => PresenceShape::Circle,
-		PresenceKind::Idle => PresenceShape::CrescentMoon,
-		PresenceKind::Dnd => PresenceShape::DoNotDisturbBar,
-		PresenceKind::Offline => PresenceShape::HollowRing,
-	}
 }
 
 /// `showTimeoutDuration`: formats remaining communication timeout duration when enabled.
@@ -1096,12 +1033,6 @@ impl OnePingPerDmTracker {
 	}
 }
 
-/// `silentTyping`: returns `true` when outbound typing indicators should be suppressed.
-#[must_use]
-pub const fn should_suppress_typing_broadcast(state: ModState) -> bool {
-	state.is_enabled()
-}
-
 /// `typingTweaks`: returns whether role colors and avatars should appear in the typing indicator.
 #[must_use]
 pub const fn should_style_typing_users(state: ModState) -> bool {
@@ -1112,25 +1043,6 @@ pub const fn should_style_typing_users(state: ModState) -> bool {
 #[must_use]
 pub const fn should_prevent_call_idle_kick(state: ModState) -> bool {
 	state.is_enabled()
-}
-
-/// `customIdle`: computes whether the client should enter idle state given `idle_ms`.
-#[must_use]
-pub const fn is_user_idle(idle_ms: u64, custom_threshold_ms: Option<u64>, state: ModState) -> bool {
-	const DEFAULT_IDLE_MS: u64 = 600_000;
-	if !state.is_enabled() {
-		return idle_ms >= DEFAULT_IDLE_MS;
-	}
-	match custom_threshold_ms {
-		Some(limit) => idle_ms >= limit,
-		None => false,
-	}
-}
-
-/// `streamerModeOnStream`: returns whether streamer mode should automatically activate.
-#[must_use]
-pub const fn should_enable_streamer_mode(is_streaming: bool, state: ModState) -> bool {
-	state.is_enabled() && is_streaming
 }
 
 /// `vcDoubleClick`: returns whether joining a voice channel requires a double-click.
@@ -1146,12 +1058,6 @@ pub const fn should_join_vc(is_double_click: bool, state: ModState) -> bool {
 // ============================================================================
 // 8. Client Tweaks & UX
 // ============================================================================
-
-/// `noOnboardingDelay`: returns `0` ms delay when enabled, or the default prompt delay when disabled.
-#[must_use]
-pub const fn onboarding_prompt_delay_ms(default_ms: u64, state: ModState) -> u64 {
-	if state.is_enabled() { 0 } else { default_ms }
-}
 
 /// `noF1`: returns `true` when the F1 help shortcut should be ignored.
 #[must_use]
@@ -1176,12 +1082,6 @@ pub const fn account_panel_profile_guild(
 	}
 }
 
-/// `addAttachments`: returns whether new attachments can be added while editing a message.
-#[must_use]
-pub const fn can_add_attachments_on_edit(state: ModState) -> bool {
-	state.is_enabled()
-}
-
 /// `arRPC.web`: parses a local Rich Presence JSON snippet `(name, details)` when enabled.
 #[must_use]
 pub fn parse_arrpc_activity(json_line: &str, state: ModState) -> Option<(String, String)> {
@@ -1202,6 +1102,15 @@ fn extract_json_string_field(json: &str, key: &str) -> Option<String> {
 	let inner = rest.strip_prefix('"')?;
 	let end = inner.find('"')?;
 	Some(inner[..end].to_owned())
+}
+
+/// User status kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PresenceKind {
+	Online,
+	Idle,
+	Dnd,
+	Offline,
 }
 
 /// `autoDndWhilePlaying.discordDesktop`: computes effective status when a game is running.
@@ -1299,32 +1208,7 @@ pub const fn client_theme_palette(
 /// `consoleJanitor`: filters noisy diagnostic log lines when enabled.
 #[must_use]
 pub fn should_suppress_log_line(line: &str, state: ModState) -> bool {
-	if !state.is_enabled() {
-		return false;
-	}
-	const NOISE: &[&str] = &["[GatewaySocket]", "[Experiments]", "DevTools"];
-	NOISE.iter().any(|prefix| line.contains(prefix))
-}
-
-/// `copyFileContents`: checks if a filename is a text file and returns bounded copyable text.
-#[must_use]
-pub fn extract_copyable_text_file<'a>(
-	filename: &str,
-	bytes: &'a [u8],
-	state: ModState,
-) -> Option<&'a str> {
-	if !state.is_enabled() || bytes.len() > 256 * 1024 {
-		return None;
-	}
-	let ext = filename.rsplit('.').next()?.to_ascii_lowercase();
-	let is_text = matches!(
-		ext.as_str(),
-		"txt" | "md" | "rs" | "json" | "toml" | "yaml" | "yml" | "log" | "py" | "js" | "ts"
-	);
-	if !is_text {
-		return None;
-	}
-	std::str::from_utf8(bytes).ok()
+	state.is_enabled() && client_core::runlog::is_noise_line(line)
 }
 
 /// `dearrow`: normalizes sensationalist YouTube titles when enabled.
@@ -1459,12 +1343,6 @@ pub const fn should_show_full_search_context(state: ModState) -> bool {
 	state.is_enabled()
 }
 
-/// `fullUserInChatbox`: returns whether composer `@user` pills support click/context actions.
-#[must_use]
-pub const fn should_enable_chatbox_user_actions(state: ModState) -> bool {
-	state.is_enabled()
-}
-
 /// `gameActivityToggle`: toggles game activity (primary) or Spotify activity (secondary).
 pub fn toggle_activity_sharing(
 	game_sharing: &mut bool,
@@ -1505,12 +1383,6 @@ pub fn gif_search_url(query: &str, provider: GifProvider, state: ModState) -> St
 		GifProvider::Tenor => format!("https://tenor.googleapis.com/v2/search?q={q}"),
 		GifProvider::Giphy => format!("https://api.giphy.com/v1/gifs/search?q={q}"),
 	}
-}
-
-/// `greetStickerPicker`: returns whether secondary-clicking Wave opens the sticker picker.
-#[must_use]
-pub const fn should_open_greet_sticker_picker(is_secondary_click: bool, state: ModState) -> bool {
-	state.is_enabled() && is_secondary_click
 }
 
 /// `ignoreActivities`: filters ignored activity names out of Rich Presence when enabled.
@@ -1731,27 +1603,6 @@ pub const fn effective_system_badge_count(unread_mentions: usize, state: ModStat
 	}
 }
 
-/// `oneko`: steps companion cat coordinates toward cursor target when enabled.
-#[must_use]
-pub fn step_oneko(
-	pos: [f32; 2],
-	target: [f32; 2],
-	speed: f32,
-	state: ModState,
-) -> Option<[f32; 2]> {
-	if !state.is_enabled() {
-		return None;
-	}
-	let dx = target[0] - pos[0];
-	let dy = target[1] - pos[1];
-	let dist = (dx * dx + dy * dy).sqrt();
-	if dist <= speed || dist == 0.0 {
-		Some(target)
-	} else {
-		Some([pos[0] + dx / dist * speed, pos[1] + dy / dist * speed])
-	}
-}
-
 /// `pauseInvitesForever`: returns whether indefinite invite pause is offered.
 #[must_use]
 pub const fn supports_indefinite_invite_pause(state: ModState) -> bool {
@@ -1762,22 +1613,6 @@ pub const fn supports_indefinite_invite_pause(state: ModState) -> bool {
 #[must_use]
 pub const fn should_bypass_permission_lockout(state: ModState) -> bool {
 	state.is_enabled()
-}
-
-/// `petpet`: computes vertical squish scale `(x_scale, y_scale)` for frame `0..5`.
-#[must_use]
-pub fn petpet_frame_scale(frame: usize, state: ModState) -> Option<[f32; 2]> {
-	if !state.is_enabled() {
-		return None;
-	}
-	const SCALES: [[f32; 2]; 5] = [
-		[1.00, 1.00],
-		[1.08, 0.88],
-		[1.14, 0.80],
-		[1.06, 0.90],
-		[1.00, 1.00],
-	];
-	Some(SCALES[frame % SCALES.len()])
 }
 
 /// `pictureInPicture`: returns whether PiP button is shown on video attachments.
@@ -1878,8 +1713,11 @@ pub fn format_server_info(
 		return None;
 	}
 	let created_unix_s = ((guild_id >> 22) + DISCORD_EPOCH_MS) / 1000;
+	// Membership counts are not retained by the native core, so the summary reports only data
+	// this client actually holds.
+	let _ = member_count;
 	Some(format!(
-		"{name} (id {guild_id}) — {member_count} members, {role_count} roles, created <t:{created_unix_s}:D>"
+		"{name} (id {guild_id}) — {role_count} roles, created <t:{created_unix_s}:D>"
 	))
 }
 
@@ -2031,12 +1869,6 @@ pub fn translate_url(
 	Some(url)
 }
 
-/// `unlockedAvatarZoom`: raises maximum avatar crop zoom from `2.0x` to `5.0x`.
-#[must_use]
-pub const fn max_avatar_crop_zoom(state: ModState) -> f32 {
-	if state.is_enabled() { 5.0 } else { 2.0 }
-}
-
 /// `usrbg`: resolves a fallback custom banner URL from a local USRBG map when Nitro banner is absent.
 #[must_use]
 pub fn resolve_usrbg_banner<'a>(
@@ -2072,7 +1904,7 @@ pub fn resolve_reply_preview<'a>(
 	}
 }
 
-/// `validUser`: resolves `<@user_id>` display name from cache instead of `@unknown-user`.
+/// `validUser`: resolves `<@user_id>` display name from cache instead of the raw id.
 #[must_use]
 pub fn resolve_unknown_mention(user_id: u64, cached_name: Option<&str>, state: ModState) -> String {
 	if state.is_enabled()
@@ -2080,46 +1912,7 @@ pub fn resolve_unknown_mention(user_id: u64, cached_name: Option<&str>, state: M
 	{
 		return format!("@{name}");
 	}
-	let _ = user_id;
-	"@unknown-user".to_owned()
-}
-
-/// `vcNarrator`: formats voice channel join/leave announcements for speech synthesis.
-#[must_use]
-pub fn format_vc_narration(
-	user_name: &str,
-	channel_name: &str,
-	joined: bool,
-	state: ModState,
-) -> Option<String> {
-	if !state.is_enabled() {
-		return None;
-	}
-	let verb = if joined { "joined" } else { "left" };
-	Some(format!("{user_name} {verb} {channel_name}"))
-}
-
-/// `voiceDownload`: builds download filename for a voice message attachment.
-#[must_use]
-pub fn voice_message_download_name(message_id: u64, state: ModState) -> Option<String> {
-	if !state.is_enabled() {
-		return None;
-	}
-	Some(format!("voice-message-{message_id}.ogg"))
-}
-
-/// `voiceMessages`: quantizes audio peaks into Discord's 0..=255 waveform byte format.
-#[must_use]
-pub fn encode_voice_waveform(peaks: &[f32], state: ModState) -> Option<Vec<u8>> {
-	if !state.is_enabled() {
-		return None;
-	}
-	Some(
-		peaks
-			.iter()
-			.map(|&p| (p.clamp(0.0, 1.0) * 255.0).round() as u8)
-			.collect(),
-	)
+	format!("@{user_id}")
 }
 
 /// `xsOverlay`: formats a VR notification payload for XSOverlay UDP forwarding.
@@ -2411,9 +2204,6 @@ mod tests {
 
 		assert!(!should_keep_image_links(ModState::Disabled));
 		assert!(should_keep_image_links(ModState::Enabled));
-
-		assert!(!can_unsuppress_embeds(true, ModState::Disabled));
-		assert!(can_unsuppress_embeds(true, ModState::Enabled));
 	}
 
 	#[test]
@@ -2470,8 +2260,6 @@ mod tests {
 		assert!(should_hide_blocked_message(true, ModState::Enabled));
 		assert!(!should_allow_jump_without_unblock(ModState::Disabled));
 		assert!(should_allow_jump_without_unblock(ModState::Enabled));
-		assert!(!should_show_likely_spam(ModState::Disabled));
-		assert!(should_show_likely_spam(ModState::Enabled));
 	}
 
 	#[test]
@@ -2481,15 +2269,6 @@ mod tests {
 
 		assert_eq!(quick_reaction_limit(8, ModState::Disabled), 3);
 		assert_eq!(quick_reaction_limit(8, ModState::Enabled), 8);
-
-		assert_eq!(
-			message_latency_ms(0, DISCORD_EPOCH_MS + 650, ModState::Disabled),
-			None
-		);
-		assert_eq!(
-			message_latency_ms(0, DISCORD_EPOCH_MS + 650, ModState::Enabled),
-			Some((650, LatencyTier::Elevated))
-		);
 
 		assert!(!should_show_mention_avatars(ModState::Disabled));
 		assert!(should_show_mention_avatars(ModState::Enabled));
@@ -2508,15 +2287,6 @@ mod tests {
 
 		assert_eq!(irc_user_color(42, ModState::Disabled), None);
 		assert!(irc_user_color(42, ModState::Enabled).is_some());
-
-		assert_eq!(
-			presence_shape(PresenceKind::Idle, ModState::Disabled),
-			PresenceShape::CrescentMoon
-		);
-		assert_eq!(
-			presence_shape(PresenceKind::Idle, ModState::Enabled),
-			PresenceShape::Circle
-		);
 
 		assert_eq!(format_timeout_remaining(90, ModState::Disabled), None);
 		assert_eq!(
@@ -2640,26 +2410,14 @@ mod tests {
 		dm_pings.mark_read(77);
 		assert!(dm_pings.should_alert(77, ModState::Enabled));
 
-		assert!(!should_suppress_typing_broadcast(ModState::Disabled));
-		assert!(should_suppress_typing_broadcast(ModState::Enabled));
 		assert!(!should_style_typing_users(ModState::Disabled));
 		assert!(should_style_typing_users(ModState::Enabled));
 		assert!(!should_prevent_call_idle_kick(ModState::Disabled));
 		assert!(should_prevent_call_idle_kick(ModState::Enabled));
 
-		assert!(is_user_idle(600_000, None, ModState::Disabled));
-		assert!(!is_user_idle(600_000, None, ModState::Enabled));
-		assert!(is_user_idle(30_000, Some(30_000), ModState::Enabled));
-
-		assert!(!should_enable_streamer_mode(true, ModState::Disabled));
-		assert!(should_enable_streamer_mode(true, ModState::Enabled));
-
 		assert!(should_join_vc(false, ModState::Disabled));
 		assert!(!should_join_vc(false, ModState::Enabled));
 		assert!(should_join_vc(true, ModState::Enabled));
-
-		assert_eq!(onboarding_prompt_delay_ms(1500, ModState::Disabled), 1500);
-		assert_eq!(onboarding_prompt_delay_ms(1500, ModState::Enabled), 0);
 
 		assert!(!should_ignore_f1_help(ModState::Disabled));
 		assert!(should_ignore_f1_help(ModState::Enabled));
@@ -2675,8 +2433,6 @@ mod tests {
 			account_panel_profile_guild(Some(10), ModState::Enabled),
 			Some(10)
 		);
-		assert!(!can_add_attachments_on_edit(ModState::Disabled));
-		assert!(can_add_attachments_on_edit(ModState::Enabled));
 		assert_eq!(
 			parse_arrpc_activity(
 				"{\"name\":\"VSC\",\"details\":\"Editing\"}",
@@ -2739,14 +2495,6 @@ mod tests {
 			ModState::Enabled
 		));
 		assert_eq!(
-			extract_copyable_text_file("note.txt", b"hello", ModState::Disabled),
-			None
-		);
-		assert_eq!(
-			extract_copyable_text_file("note.txt", b"hello", ModState::Enabled),
-			Some("hello")
-		);
-		assert_eq!(
 			dearrow_title("WOW AMAZING!!!", ModState::Disabled),
 			"WOW AMAZING!!!"
 		);
@@ -2798,8 +2546,6 @@ mod tests {
 		);
 		assert!(!should_show_full_search_context(ModState::Disabled));
 		assert!(should_show_full_search_context(ModState::Enabled));
-		assert!(!should_enable_chatbox_user_actions(ModState::Disabled));
-		assert!(should_enable_chatbox_user_actions(ModState::Enabled));
 
 		let (mut game, mut spotify) = (true, true);
 		toggle_activity_sharing(&mut game, &mut spotify, false, ModState::Disabled);
@@ -2809,8 +2555,6 @@ mod tests {
 
 		assert!(gif_search_url("cat", GifProvider::Tenor, ModState::Disabled).contains("klipy"));
 		assert!(gif_search_url("cat", GifProvider::Tenor, ModState::Enabled).contains("tenor"));
-		assert!(!should_open_greet_sticker_picker(true, ModState::Disabled));
-		assert!(should_open_greet_sticker_picker(true, ModState::Enabled));
 		assert!(should_publish_activity(
 			"League",
 			&["league"],
@@ -2892,20 +2636,10 @@ mod tests {
 		assert_eq!(effective_system_badge_count(7, ModState::Disabled), 7);
 		assert_eq!(effective_system_badge_count(7, ModState::Enabled), 0);
 
-		assert_eq!(
-			step_oneko([0.0, 0.0], [10.0, 0.0], 5.0, ModState::Disabled),
-			None
-		);
-		assert_eq!(
-			step_oneko([0.0, 0.0], [10.0, 0.0], 5.0, ModState::Enabled),
-			Some([5.0, 0.0])
-		);
 		assert!(!supports_indefinite_invite_pause(ModState::Disabled));
 		assert!(supports_indefinite_invite_pause(ModState::Enabled));
 		assert!(!should_bypass_permission_lockout(ModState::Disabled));
 		assert!(should_bypass_permission_lockout(ModState::Enabled));
-		assert_eq!(petpet_frame_scale(1, ModState::Disabled), None);
-		assert!(petpet_frame_scale(1, ModState::Enabled).is_some());
 		assert!(!should_show_pip_button(true, ModState::Disabled));
 		assert!(should_show_pip_button(true, ModState::Enabled));
 
@@ -3010,9 +2744,6 @@ mod tests {
 		assert!(
 			translate_url("hello", "es", TranslateProvider::Google, ModState::Enabled).is_some()
 		);
-		assert_eq!(max_avatar_crop_zoom(ModState::Disabled), 2.0);
-		assert_eq!(max_avatar_crop_zoom(ModState::Enabled), 5.0);
-
 		let usrbg = BTreeMap::from([(7, "https://usrbg.example/7.png".to_owned())]);
 		assert_eq!(
 			resolve_usrbg_banner(7, None, &usrbg, ModState::Disabled),
@@ -3032,30 +2763,15 @@ mod tests {
 		);
 		assert_eq!(
 			resolve_unknown_mention(1, Some("alice"), ModState::Disabled),
-			"@unknown-user"
+			"@1"
 		);
 		assert_eq!(
 			resolve_unknown_mention(1, Some("alice"), ModState::Enabled),
 			"@alice"
 		);
-		assert_eq!(
-			format_vc_narration("Alice", "General", true, ModState::Disabled),
-			None
-		);
-		assert_eq!(
-			format_vc_narration("Alice", "General", true, ModState::Enabled).as_deref(),
-			Some("Alice joined General")
-		);
-		assert_eq!(voice_message_download_name(55, ModState::Disabled), None);
-		assert_eq!(
-			voice_message_download_name(55, ModState::Enabled).as_deref(),
-			Some("voice-message-55.ogg")
-		);
-		assert_eq!(encode_voice_waveform(&[0.5], ModState::Disabled), None);
-		assert_eq!(
-			encode_voice_waveform(&[0.5], ModState::Enabled),
-			Some(vec![128])
-		);
+		// Nothing cached means no name to resolve, so the id is the honest label in both
+		// states rather than a made-up handle.
+		assert_eq!(resolve_unknown_mention(1, None, ModState::Enabled), "@1");
 		assert_eq!(
 			format_xsoverlay_payload("Hi", "Msg", ModState::Disabled),
 			None

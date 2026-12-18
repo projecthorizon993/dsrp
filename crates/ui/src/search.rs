@@ -54,9 +54,21 @@ pub struct SearchUi {
 	pub opening: Option<String>,
 	pub channel_reference: Option<Id>,
 	pub channel_reference_load: Option<Id>,
+	pub replace_google_search: bool,
+	pub search_engine: crate::vencord_mods::SearchEngine,
+	pub full_search_context: bool,
+	pub view_raw: bool,
 }
 
 impl SearchUi {
+	/// Builds a web search URL using `replaceGoogleSearch` when enabled, or Google otherwise.
+	pub fn web_search_url(&self, query: &str) -> String {
+		crate::vencord_mods::search_url(
+			query,
+			self.search_engine,
+			self.replace_google_search.into(),
+		)
+	}
 	/// Refocus the current query without dropping its page or scroll position.
 	pub fn focus_conversation(&mut self, channel: Id, state: &State) {
 		if self.open && (self.composing || self.filter_draft.is_some() || self.viewing.is_some()) {
@@ -1381,7 +1393,7 @@ impl SearchUi {
 				author: hit.author.clone(),
 				author_roles: vec![],
 				author_nick: None,
-				content: String::new(),
+				content: hit.excerpt.clone(),
 				mentions: hit.mentions.clone(),
 				mention_roles: vec![],
 				mention_everyone: false,
@@ -1441,6 +1453,63 @@ impl SearchUi {
 			});
 			if response.clicked() && jumpable {
 				*target = Some(hit.id);
+			}
+			if crate::vencord_mods::should_show_full_search_context(self.full_search_context.into())
+			{
+				self.shell(hit);
+				let message = self
+					.previews
+					.get(&hit.id)
+					.expect("search preview exists")
+					.clone();
+				let own = state
+					.user
+					.as_ref()
+					.is_some_and(|user| user.id == hit.author.id);
+				let can_reply = state.can_send(hit.channel);
+				let mut editing = None;
+				let mut edit_started = false;
+				let mut deleting = None;
+				let mut pin_request = None;
+				let mut thread_request = None;
+				let mut forward_request = None;
+				let mut quick_mention_insert = None;
+				let mut search_reply = None;
+				let web_url =
+					(!hit.excerpt.trim().is_empty()).then(|| self.web_search_url(&hit.excerpt));
+				let popup = egui::Popup::context_menu(response)
+					.id(egui::Id::unique(("search-result-menu", hit.id)))
+					.at_pointer_fixed();
+				crate::timeline::message_actions_with(
+					popup,
+					(&message, None, &[], &mut None),
+					(own, can_reply, false, false),
+					(None, None, &mut search_reply),
+					(&mut editing, &mut edit_started),
+					&mut deleting,
+					(false, false, &mut pin_request),
+					(false, &mut thread_request),
+					(false, &mut forward_request),
+					None,
+					(false, &mut quick_mention_insert),
+					self.view_raw,
+					Some(&mut |ui| {
+						if jumpable && ui.button("Jump to Message").clicked() {
+							*target = Some(hit.id);
+							ui.close();
+						}
+						if ui.button("Copy Message Text").clicked() {
+							ui.ctx().copy_text(hit.excerpt.clone());
+							ui.close();
+						}
+						if let Some(url) = web_url.as_ref()
+							&& ui.button("Search Web").clicked()
+						{
+							self.opening = Some(url.clone());
+							ui.close();
+						}
+					}),
+				);
 			}
 		}
 		let frame = egui::Frame::new()
@@ -2468,5 +2537,242 @@ mod tests {
 		assert!(text.contains("@Mentioned"), "rendered text: {text}");
 		assert!(!text.contains("@42"), "rendered text: {text}");
 		assert_eq!(view.channel_reference_load, Some(Id(99)));
+	}
+
+	#[test]
+	fn replace_google_search_and_full_search_context_enabled_vs_disabled() {
+		let mut view = SearchUi {
+			search_engine: crate::vencord_mods::SearchEngine::DuckDuckGo,
+			replace_google_search: false,
+			..Default::default()
+		};
+		assert!(
+			view.web_search_url("rust")
+				.starts_with("https://www.google.com/search?q=")
+		);
+		view.replace_google_search = true;
+		assert!(
+			view.web_search_url("rust")
+				.starts_with("https://duckduckgo.com/?q=")
+		);
+
+		// full_search_context, exercised through the real result-card context menu sink.
+		assert!(!crate::vencord_mods::should_show_full_search_context(
+			view.full_search_context.into()
+		));
+		// Each round gets its own context: egui remembers a popup it already opened, so a second
+		// open in the same context would toggle the first menu closed instead of showing it.
+		let context_for = || {
+			let ctx = egui::Context::default();
+			design::apply(&ctx);
+			ctx
+		};
+		let hit = model::SearchHit {
+			id: Id(1 << 22),
+			channel: Id(1),
+			author: model::User {
+				kind: model::AccountKind::Human,
+				webhook: false,
+				id: Id(42),
+				name: "Synthetic".into(),
+				avatar: None,
+				discriminator: 0,
+				primary_guild: None,
+			},
+			mentions: vec![],
+			excerpt: "Synthetic result".into(),
+			attachments: vec![],
+			embeds: vec![],
+		};
+		let state = State {
+			demo: true,
+			..State::default()
+		};
+		let mut target = None;
+		let mut frame = |view: &mut SearchUi, ctx: &egui::Context, events| {
+			let mut output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(640.0, 480.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					view.result_card(
+						ui,
+						&state,
+						&hit,
+						"",
+						&mut crate::avatars::Avatars::default(),
+						&mut MediaUi {
+							download: &mut crate::attachments::DownloadUi::default(),
+							audio: &mut crate::audio::AudioUi::default(),
+							video: &mut crate::video::VideoUi::default(),
+						},
+						&mut crate::profiles::ProfileSession::default(),
+						&mut target,
+					);
+				},
+			);
+			output.textures_delta.clear();
+			output
+		};
+		// The card senses the click on its previous-frame rect, and its own sense is allocated
+		// before its children, so a point over a label or button would be claimed by that child.
+		// The frame paints one rounded rect with an 8px radius; clicking just inside its top-left
+		// corner lands in the 12x10 inner margin, which belongs to the card alone. Several other
+		// controls share that radius, so the card is the widest of them.
+		let corner = |output: &egui::FullOutput| {
+			output
+				.shapes
+				.iter()
+				.filter_map(|shape| match &shape.shape {
+					egui::Shape::Rect(rect)
+						if rect.corner_radius == egui::CornerRadius::from(8) =>
+					{
+						Some(rect.rect)
+					}
+					_ => None,
+				})
+				.max_by(|a, b| a.width().partial_cmp(&b.width()).unwrap())
+				.unwrap_or_else(|| panic!("the search result card did not paint its frame"))
+		};
+		// The click follows the shape the other menu tests use: a frame that only moves the pointer,
+		// then press and release in frames of their own. egui resolves hover from the pointer
+		// position it saw on the previous pass, so the widget has to know where the pointer is
+		// before the press arrives, and a release in the same frame as its press is missed.
+		let press = |pos: egui::Pos2, button: egui::PointerButton, pressed: bool| {
+			vec![
+				egui::Event::PointerMoved(pos),
+				egui::Event::PointerButton {
+					pos,
+					button,
+					pressed,
+					modifiers: egui::Modifiers::NONE,
+				},
+			]
+		};
+		let disabled_ctx = context_for();
+		let first = frame(&mut view, &disabled_ctx, vec![]);
+		let card = corner(&first).min + egui::vec2(6.0, 6.0);
+		first.drop_without_applying_deltas();
+		frame(
+			&mut view,
+			&disabled_ctx,
+			vec![egui::Event::PointerMoved(card)],
+		)
+		.drop_without_applying_deltas();
+		frame(
+			&mut view,
+			&disabled_ctx,
+			press(card, egui::PointerButton::Secondary, true),
+		)
+		.drop_without_applying_deltas();
+		frame(
+			&mut view,
+			&disabled_ctx,
+			press(card, egui::PointerButton::Secondary, false),
+		)
+		.drop_without_applying_deltas();
+		let menu = frame(&mut view, &disabled_ctx, vec![]);
+		let label = crate::i18n::translate("timeline-message-actions-copy-message-id");
+		let menu_text: Vec<_> = menu
+			.shapes
+			.iter()
+			.filter_map(|shape| match &shape.shape {
+				egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+				_ => None,
+			})
+			.collect();
+		assert!(
+			!menu_text.iter().any(|text| text == &label),
+			"disabled full search context still had a message menu: {menu_text:?}"
+		);
+		menu.drop_without_applying_deltas();
+		view.full_search_context = true;
+		assert!(crate::vencord_mods::should_show_full_search_context(
+			view.full_search_context.into()
+		));
+		let enabled_ctx = context_for();
+		frame(&mut view, &enabled_ctx, vec![]).drop_without_applying_deltas();
+		frame(
+			&mut view,
+			&enabled_ctx,
+			vec![egui::Event::PointerMoved(card)],
+		)
+		.drop_without_applying_deltas();
+		frame(
+			&mut view,
+			&enabled_ctx,
+			press(card, egui::PointerButton::Secondary, true),
+		)
+		.drop_without_applying_deltas();
+		frame(
+			&mut view,
+			&enabled_ctx,
+			press(card, egui::PointerButton::Secondary, false),
+		)
+		.drop_without_applying_deltas();
+		// from the settled frame rather than the one that opens it.
+		let _opening = frame(&mut view, &enabled_ctx, vec![]);
+		let menu = frame(&mut view, &enabled_ctx, vec![]);
+		let action = menu
+			.shapes
+			.iter()
+			.find_map(|shape| match &shape.shape {
+				egui::Shape::Text(text) if text.galley.text() == label => {
+					Some(text.pos + text.galley.rect.center().to_vec2())
+				}
+				_ => None,
+			})
+			.unwrap_or_else(|| {
+				let painted: Vec<_> = menu
+					.shapes
+					.iter()
+					.filter_map(|shape| match &shape.shape {
+						egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+						_ => None,
+					})
+					.collect();
+				panic!(
+					"full search context menu is missing {label}; clicked {:?} in card {:?}, painted {painted:?}",
+					card,
+					corner(&menu),
+				)
+			});
+		menu.drop_without_applying_deltas();
+		frame(
+			&mut view,
+			&enabled_ctx,
+			vec![egui::Event::PointerMoved(action)],
+		)
+		.drop_without_applying_deltas();
+		frame(
+			&mut view,
+			&enabled_ctx,
+			press(action, egui::PointerButton::Primary, true),
+		)
+		.drop_without_applying_deltas();
+		// The menu action copies on release, so inspect that frame's platform output rather than
+		// discarding it and looking for a one-frame clipboard command in the next frame.
+		let copied = frame(
+			&mut view,
+			&enabled_ctx,
+			press(action, egui::PointerButton::Primary, false),
+		);
+		assert!(
+			copied
+				.platform_output
+				.commands
+				.iter()
+				.any(|command| matches!(
+					command,
+					egui::OutputCommand::CopyText(text) if text == &hit.id.to_string()
+				)),
+			"copy message id did not reach the platform clipboard sink"
+		);
+		copied.drop_without_applying_deltas();
 	}
 }

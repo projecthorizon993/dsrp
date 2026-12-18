@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseCatalog, parseSettings } from './lib/catalog.mjs';
 import { preferences, uiFields } from './lib/evidence.mjs';
+import { validateEvidence } from './lib/evidence-map.mjs';
 
 const IMPL = new Set(['Native', 'NativeOptIn', 'Partial']);
 const failures = [];
@@ -102,6 +103,12 @@ export function verify(root) {
 	//    upgrading from a previous release fails to load the whole file.
 	const serdeDefaults = (prefText.match(/#\[serde\(default\)\]/g) || []).length;
 	notes.push(`${serdeDefaults} preference fields carry #[serde(default)]`);
+
+	// 10. Every implemented switch has named production sinks, enabled/disabled tests, and option
+	// plumbing. A preference field alone is not evidence that the mod does anything.
+	const evidence = validateEvidence(root, plugins);
+	failures.push(...evidence.failures);
+	notes.push(...evidence.notes);
 
 	return {
 		plugins,

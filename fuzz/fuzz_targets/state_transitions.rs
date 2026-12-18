@@ -55,6 +55,7 @@ fn ready() -> Event {
 					color: 0,
 					secondary_color: None,
 					tertiary_color: None,
+					icon: None,
 					position: 0,
 					hoist: false,
 				}]),

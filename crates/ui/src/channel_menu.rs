@@ -51,6 +51,7 @@ pub(super) struct ChannelMenu {
 	posts: crate::post_menu::PostMenu,
 	pub invite_requested: Option<(Id, Id)>,
 	pub shortcut_requested: Option<crate::shortcuts::Intent>,
+	pub(super) permission_free_will: bool,
 	requested: Option<(Id, Intent)>,
 	dialog: Option<Dialog>,
 	feedback: Option<Id>,
@@ -435,6 +436,7 @@ impl ChannelMenu {
 		let Some(dialog) = &mut self.dialog else {
 			return;
 		};
+		dialog.permissions.permission_free_will = self.permission_free_will;
 		// Saved settings stay open, as in Discord: the saved values become the new baseline.
 		if dialog.kind == Kind::Edit
 			&& dialog.submitted

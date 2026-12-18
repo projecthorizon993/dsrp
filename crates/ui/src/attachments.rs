@@ -279,7 +279,7 @@ fn file_card(
 				icons::inline(ui, kind.icon(), 32.0, kind.tint(&colors));
 				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 					ui.spacing_mut().item_spacing.x = 6.0;
-					let download = download_button(ui, attachment, download, demo);
+					let download_resp = download_button(ui, attachment, download, demo);
 					ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
 						ui.vertical(|ui| {
 							ui.spacing_mut().item_spacing.y = 0.0;
@@ -301,7 +301,7 @@ fn file_card(
 							);
 						});
 					});
-					surface.keep(&download);
+					surface.keep(&download_resp);
 				});
 			});
 		});
@@ -352,9 +352,25 @@ pub(crate) fn show_subset(
 	surface: &mut crate::select::Surface,
 	card_surface: design::MessageCardSurface,
 ) {
+	if download.hide_attachments
+		&& !attachments.is_empty()
+		&& !download.revealed_attachments.contains(&message.id)
+	{
+		if ui
+			.small_button(format!("Show {} attachment(s)", attachments.len()))
+			.clicked()
+		{
+			download.revealed_attachments.insert(message.id);
+		}
+		return;
+	}
 	for group in attachments.chunk_by(|a, b| a.is_image() == b.is_image()) {
 		if group[0].is_image() {
-			let (columns, size) = image_layout(group.len(), ui.available_width());
+			let (columns, size) = if download.no_mosaic {
+				(1, image_layout(1, ui.available_width()).1)
+			} else {
+				image_layout(group.len(), ui.available_width())
+			};
 			ui.scope(|ui| {
 				ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
 				for row in group.chunks(columns) {
@@ -406,6 +422,25 @@ pub(crate) fn show_subset(
 									star
 								});
 								surface.keep(&response);
+								let blurred = download.blur_nsfw
+									&& (download.nsfw_channel
+										|| attachment.filename.starts_with("SPOILER_"))
+									&& !download.revealed_attachments.contains(&attachment.id);
+								if blurred {
+									let colors = design::palette(ui);
+									ui.painter().rect_filled(
+										image.rect,
+										6.0,
+										colors.raised.gamma_multiply(0.92),
+									);
+									ui.painter().text(
+										image.rect.center(),
+										egui::Align2::CENTER_CENTER,
+										"NSFW — click to reveal",
+										egui::FontId::proportional(12.5),
+										colors.text_strong,
+									);
+								}
 								if !star
 									.as_ref()
 									.is_some_and(|star| star.hovered() || star.clicked())
@@ -418,7 +453,11 @@ pub(crate) fn show_subset(
 										)
 										.clicked()
 								{
-									*viewing = Some((message.id, attachment.id));
+									if blurred {
+										download.revealed_attachments.insert(attachment.id);
+									} else {
+										*viewing = Some((message.id, attachment.id));
+									}
 								}
 							});
 						}
@@ -436,6 +475,9 @@ pub(crate) fn show_subset(
 						let response = audio.show(ui, message, attachment);
 						surface.keep(&response);
 						if attachment.is_voice_message() {
+							if download.voice_download && ui.small_button("Save voice").clicked() {
+								download.request = Some(attachment.clone());
+							}
 							response.context_menu(|ui| {
 								download_button(ui, attachment, download, demo);
 								open_original(ui, attachment, opening);
@@ -527,6 +569,18 @@ fn open_original(
 pub struct DownloadUi {
 	pub(crate) gif_favorites: Vec<String>,
 	pub(crate) gif_favorite_request: Option<model::Gif>,
+	pub(crate) hide_attachments: bool,
+	pub(crate) no_mosaic: bool,
+	pub(crate) blur_nsfw: bool,
+	pub(crate) nsfw_channel: bool,
+	pub(crate) image_link: bool,
+	pub(crate) reverse_image_search: bool,
+	pub(crate) voice_download: bool,
+	pub(crate) dearrow: bool,
+	pub(crate) fix_youtube_embeds: bool,
+	pub(crate) youtube_adblock: bool,
+	pub(crate) fix_spotify_embeds: bool,
+	pub(crate) revealed_attachments: std::collections::BTreeSet<Id>,
 	pub request: Option<Attachment>,
 	pub copy_request: Option<Attachment>,
 	pub embed_request: Option<(model::EmbedMedia, bool)>,
@@ -645,7 +699,7 @@ fn media_menu(
 			}
 		}
 		if let Some(url) = url.and_then(external_url) {
-			if video
+			if (video || download.image_link)
 				&& ui
 					.button(crate::i18n::translate(
 						"attachments-media-menu-open-original",
@@ -654,6 +708,17 @@ fn media_menu(
 			{
 				*opening = Some(url.clone());
 				ui.close();
+			}
+			if !video && download.reverse_image_search {
+				for (label, search_url) in crate::vencord_mods::reverse_image_search_urls(
+					&url,
+					crate::vencord_mods::ModState::Enabled,
+				) {
+					if ui.button(format!("Search on {label:?}")).clicked() {
+						*opening = Some(search_url);
+						ui.close();
+					}
+				}
 			}
 			if ui
 				.button(crate::i18n::translate("attachments-media-menu-copy-link"))
@@ -1261,6 +1326,146 @@ pub fn estimated_height(attachments: &[Attachment], width: f32) -> f32 {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn voice_download_offers_saving_a_voice_message_only_when_enabled() {
+		let ctx = egui::Context::default();
+		let voice = Attachment {
+			duration_ms: Some(2_000),
+			waveform: vec![128],
+			id: Id(3),
+			filename: "voice-message.ogg".into(),
+			description: None,
+			content_type: Some("audio/ogg".into()),
+			size: 512,
+			spoiler: false,
+			media: model::EmbedMedia {
+				url: Some("https://cdn.discordapp.com/attachments/2/3/voice-message.ogg".into()),
+				..Default::default()
+			},
+		};
+		let message = Message {
+			poll: None,
+			sticker_items: vec![],
+			id: Id(1),
+			channel: Id(2),
+			author: model::User {
+				id: Id(4),
+				name: "Synthetic".into(),
+				avatar: None,
+				webhook: false,
+				kind: Default::default(),
+				discriminator: 0,
+				primary_guild: None,
+			},
+			content: String::new(),
+			author_nick: None,
+			author_roles: vec![],
+			mention_roles: vec![],
+			mention_everyone: false,
+			suppress_notifications: false,
+			mentions: vec![],
+			edited: false,
+			edited_at: None,
+			revision: 0,
+			nonce: None,
+			reply_to: None,
+			kind: 0,
+			reply_deleted: false,
+			interaction: None,
+			forwarded: false,
+			unsupported: false,
+			extra_content: Default::default(),
+			components: vec![],
+			application_id: None,
+			ephemeral: false,
+			flags: 0,
+			embeds: vec![],
+			embeds_suppressed: false,
+			reactions: None,
+			attachments: vec![voice.clone()],
+		};
+		let frame = |download: &mut DownloadUi, events: Vec<egui::Event>| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(640.0, 480.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					show(
+						ui,
+						&message,
+						&mut Avatars::default(),
+						&mut None,
+						&mut None,
+						download,
+						&mut crate::audio::AudioUi::default(),
+						&mut crate::video::VideoUi::default(),
+						false,
+						&mut crate::select::Surface::new(ui, "voice-download-test"),
+						crate::design::MessageCardSurface::Conversation,
+					)
+				},
+			);
+			// Clear the texture deltas instead of dropping them unapplied; egui panics inside epaint
+			// when a TexturesDelta is dropped with unapplied work.
+			let mut output = output;
+			output.textures_delta.clear();
+			output.shapes
+		};
+		// The button only exists with the mod on, so the disabled frame paints no such text.
+		let mut disabled = DownloadUi::default();
+		let painted = frame(&mut disabled, vec![]);
+		assert!(
+			!painted.iter().any(
+				|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == "Save voice")
+			),
+			"disabled voice download still offered a save button"
+		);
+		assert!(disabled.request.is_none());
+
+		let mut enabled = DownloadUi {
+			voice_download: true,
+			..DownloadUi::default()
+		};
+		let offered = frame(&mut enabled, vec![]);
+		let button = offered
+			.iter()
+			.find_map(|shape| match &shape.shape {
+				egui::Shape::Text(text) if text.galley.text() == "Save voice" => {
+					Some(text.pos + text.galley.rect.center().to_vec2())
+				}
+				_ => None,
+			})
+			.expect("enabled voice download offers a save button");
+		let _ = frame(
+			&mut enabled,
+			vec![
+				egui::Event::PointerMoved(button),
+				egui::Event::PointerButton {
+					pos: button,
+					button: egui::PointerButton::Primary,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+				egui::Event::PointerButton {
+					pos: button,
+					button: egui::PointerButton::Primary,
+					pressed: false,
+					modifiers: egui::Modifiers::NONE,
+				},
+			],
+		);
+		assert_eq!(
+			enabled.request.as_ref(),
+			Some(&voice),
+			"saving a voice message must reach the download sink"
+		);
+	}
 
 	#[test]
 	fn large_image_galleries_use_three_square_columns_and_narrow_layouts_fit() {

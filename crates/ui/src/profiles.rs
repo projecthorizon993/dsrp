@@ -9,6 +9,7 @@ use crate::{
 use client_core::{State, profile::ProfileView};
 use egui::{Color32, CornerRadius, Pos2, Rect, RichText, Stroke, UiBuilder, Vec2, pos2, vec2};
 use model::{Id, User};
+use std::collections::BTreeMap;
 
 /// Voice presence follows the person across views, using only known, visible calls.
 pub(crate) fn voice_users(state: &State) -> std::collections::BTreeSet<Id> {
@@ -736,6 +737,8 @@ fn more_menu(
 	user: &User,
 	dm_channel: Option<Id>,
 	full: &mut bool,
+	session: &ProfileSession,
+	raw_theme_colors: Option<[u32; 2]>,
 ) -> Option<Action> {
 	let colors = design::palette(ui);
 	let mut action = None;
@@ -761,6 +764,19 @@ fn more_menu(
 			ui.close();
 		}
 		copy_username_button(ui, state, user);
+		if let Some(url) = session.avatar_cdn_url(user)
+			&& ui.button("Copy Avatar URL").clicked()
+		{
+			ui.ctx().copy_text(url);
+			ui.close();
+		}
+		if let Some([primary, accent]) = raw_theme_colors
+			&& let Some(encoded) = session.encode_3y3_theme_colors(primary, accent)
+			&& ui.button("Copy 3y3 Theme").clicked()
+		{
+			ui.ctx().copy_text(encoded);
+			ui.close();
+		}
 	}
 	if user.webhook || own_profile {
 		return action;
@@ -1760,6 +1776,7 @@ fn role_chips(
 	state: &State,
 	user: Id,
 	guild: &model::GuildProfile,
+	better_role_context: bool,
 ) {
 	let Some(roles) = state.guild_roles(guild.guild) else {
 		return;
@@ -1828,7 +1845,7 @@ fn role_chips(
 				(*width - 21.0).max(0.0),
 			);
 			let size = vec2(*width, galley.size().y + 6.0);
-			let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+			let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
 			ui.painter().rect_filled(rect, 6, theme.chip);
 			let color = if role.color == 0 {
 				theme.muted
@@ -1842,7 +1859,27 @@ fn role_chips(
 				galley,
 				theme.text,
 			);
-			response.on_hover_text(&role.name);
+			let role_info = crate::vencord_mods::role_context_info(
+				role.id.0,
+				role.color,
+				role.icon.as_deref(),
+				better_role_context.into(),
+			);
+			let response = response.on_hover_text(&role.name);
+			if let Some((hex, icon_url)) = role_info {
+				response.context_menu(|ui| {
+					if ui.button(format!("Copy Role Color ({hex})")).clicked() {
+						ui.ctx().copy_text(hex.clone());
+						ui.close();
+					}
+					if let Some(url) = icon_url.as_ref()
+						&& ui.button("Copy Role Icon URL").clicked()
+					{
+						ui.ctx().copy_text(url.clone());
+						ui.close();
+					}
+				});
+			}
 		}
 		let hidden = roles.len() - visible;
 		if hidden > 0 {
@@ -2258,6 +2295,17 @@ pub struct ProfileSession {
 	full_tab: FullTab,
 	/// The one automatic note read made for the open card, so a failure is not retried.
 	note_requested: Option<(u64, Id)>,
+	pub(crate) no_profile_themes: bool,
+	pub(crate) fake_profile_themes: bool,
+	pub(crate) permissions_viewer: bool,
+	pub(crate) view_icons: bool,
+	pub(crate) better_role_context: bool,
+	pub(crate) review_db: bool,
+	pub(crate) mutual_group_dms: bool,
+	pub(crate) usrbg: bool,
+	/// Local USRBG banner map, `user id -> CDN url`, consulted only when `usrbg` is on.
+	pub(crate) usrbg_map: BTreeMap<u64, String>,
+	pub(crate) reviews: Vec<(String, String)>,
 }
 
 pub enum ProfileEffect {
@@ -2427,6 +2475,92 @@ impl ProfileSession {
 
 	pub fn drain_effects(&mut self) -> Vec<ProfileEffect> {
 		std::mem::take(&mut self.pending)
+	}
+	/// usrbg: the banner the card paints, falling back to a local USRBG entry when the
+	/// profile carries no banner of its own.
+	pub(crate) fn usrbg_banner(&self, data: &model::UserProfile) -> Option<String> {
+		let nitro = data.banner_url();
+		crate::vencord_mods::resolve_usrbg_banner(
+			data.user.id.0,
+			nitro.as_deref(),
+			&self.usrbg_map,
+			self.usrbg.into(),
+		)
+		.map(str::to_owned)
+	}
+	pub(crate) fn effective_theme_colors(
+		&self,
+		data: Option<&model::UserProfile>,
+	) -> Option<[u32; 2]> {
+		let raw = data.and_then(|d| {
+			d.theme_colors.or_else(|| {
+				let bio = d
+					.guild
+					.as_ref()
+					.map(|g| g.bio.as_str())
+					.filter(|s| !s.is_empty())
+					.unwrap_or(&d.bio);
+				crate::vencord_mods::decode_3y3_theme(bio, self.fake_profile_themes.into())
+			})
+		});
+		crate::vencord_mods::effective_profile_theme(raw, self.no_profile_themes.into())
+	}
+	pub(crate) fn encode_3y3_theme_colors(
+		&self,
+		primary_rgb: u32,
+		accent_rgb: u32,
+	) -> Option<String> {
+		crate::vencord_mods::encode_3y3_theme(
+			primary_rgb,
+			accent_rgb,
+			self.fake_profile_themes.into(),
+		)
+	}
+	pub(crate) fn decoded_permissions(&self, bitfield: u64) -> Vec<&'static str> {
+		crate::vencord_mods::decode_permissions(bitfield, self.permissions_viewer.into())
+	}
+	pub(crate) fn avatar_cdn_url(&self, user: &User) -> Option<String> {
+		let hash = user.avatar.as_deref()?;
+		crate::vencord_mods::cdn_user_avatar_url(user.id.0, hash, self.view_icons.into())
+	}
+	pub(crate) fn formatted_reviews(&self) -> Vec<String> {
+		self.reviews
+			.iter()
+			.filter_map(|(author, comment)| {
+				crate::vencord_mods::format_user_review(author, comment, self.review_db.into())
+			})
+			.collect()
+	}
+	pub(crate) fn mutual_group_dm_channels(&self, state: &State, user_id: Id) -> Vec<(Id, String)> {
+		let groups: Vec<(u64, Vec<u64>)> = state
+			.channels
+			.iter()
+			.filter(|c| c.kind == 3)
+			.map(|c| {
+				(
+					c.id.0,
+					c.recipients.iter().map(|u| u.id.0).collect::<Vec<u64>>(),
+				)
+			})
+			.collect();
+		let refs: Vec<(u64, &[u64])> = groups
+			.iter()
+			.map(|(id, members)| (*id, members.as_slice()))
+			.collect();
+		let ids = crate::vencord_mods::mutual_group_dm_ids(
+			&refs,
+			user_id.0,
+			self.mutual_group_dms.into(),
+		);
+		ids.into_iter()
+			.filter_map(|id| {
+				state
+					.channels
+					.iter()
+					.find(|c| c.id.0 == id)
+					.map(|c| (c.id, c.name.clone()))
+			})
+			.collect()
 	}
 }
 
@@ -2690,6 +2824,7 @@ pub fn show(
 		opening,
 		formatted,
 		confirm_links,
+		false,
 		anchor,
 		&mut ProfileSession::default(),
 	)
@@ -2706,6 +2841,7 @@ pub fn show_with_session(
 	opening: &mut Option<String>,
 	formatted: &mut FormatCache,
 	confirm_links: bool,
+	open_in_app: bool,
 	anchor: Pos2,
 	session: &mut ProfileSession,
 ) -> Option<Action> {
@@ -2731,7 +2867,18 @@ pub fn show_with_session(
 	// Height shared by both full-profile columns below the close button.
 	let column = (bounds.height() - 48.0).max(80.0) - 36.0;
 	let data = view.and_then(|v| v.data.as_ref());
-	let theme = Theme::new(&colors, data.and_then(|d| d.theme_colors));
+	let raw_theme_colors = data.and_then(|d| {
+		d.theme_colors.or_else(|| {
+			let bio = d
+				.guild
+				.as_ref()
+				.map(|g| g.bio.as_str())
+				.filter(|s| !s.is_empty())
+				.unwrap_or(&d.bio);
+			crate::vencord_mods::decode_3y3_theme(bio, session.fake_profile_themes.into())
+		})
+	});
+	let theme = Theme::new(&colors, session.effective_theme_colors(data));
 	// The board column sits on the modal, not the profile theme, so it keeps app colors.
 	let panel_theme = Theme::new(&colors, None);
 	let guild = state
@@ -2797,7 +2944,10 @@ pub fn show_with_session(
 		}
 
 		// Header: banner, overlapping avatar with presence, badge pill.
-		let has_banner = data.as_ref().and_then(|d| d.banner_url()).is_some();
+		// usrbg supplies the banner for a profile that has none of its own, so the card senses
+		// clicks and paints the fallback exactly as it would a Nitro banner.
+		let usrbg_banner = data.and_then(|d| session.usrbg_banner(d));
+		let has_banner = usrbg_banner.is_some();
 		let sense = if has_banner {
 			egui::Sense::click()
 		} else {
@@ -2832,7 +2982,15 @@ pub fn show_with_session(
 					ui.spacing_mut().item_spacing.x = 8.0;
 					let more = header_circle(ui, Icon::More, "profiles-show-more", true);
 					egui::Popup::menu(&more).id(menu_id).show(|ui| {
-						if let Some(picked) = more_menu(ui, state, user, dm_channel, &mut expand) {
+						if let Some(picked) = more_menu(
+							ui,
+							state,
+							user,
+							dm_channel,
+							&mut expand,
+							session,
+							raw_theme_colors,
+						) {
 							action = Some(picked);
 						}
 					});
@@ -2874,8 +3032,7 @@ pub fn show_with_session(
 			});
 			if banner_response.clicked()
 				&& !pointer_interact_in_subwidgets
-				&& let Some(data) = data
-				&& let Some(url) = data.banner_url()
+				&& let Some(url) = usrbg_banner
 			{
 				action = Some(Action::Banner(model::EmbedMedia {
 					url: Some(url),
@@ -3187,9 +3344,15 @@ pub fn show_with_session(
 								let more =
 									square_action(ui, &theme, Icon::More, "profiles-show-more");
 								egui::Popup::menu(&more).id(menu_id).show(|ui| {
-									if let Some(picked) =
-										more_menu(ui, state, user, dm_channel, &mut expand)
-									{
+									if let Some(picked) = more_menu(
+										ui,
+										state,
+										user,
+										dm_channel,
+										&mut expand,
+										session,
+										raw_theme_colors,
+									) {
 										action = Some(picked);
 									}
 								});
@@ -3358,7 +3521,71 @@ pub fn show_with_session(
 											"profiles-show-roles",
 											full,
 										);
-										role_chips(ui, &theme, state, data.user.id, guild);
+										role_chips(
+											ui,
+											&theme,
+											state,
+											data.user.id,
+											guild,
+											session.better_role_context,
+										);
+										if session.permissions_viewer
+											&& let Some(roles) = state.guild_roles(guild.guild)
+										{
+											let assigned =
+												state.profile_role_ids(data.user.id, guild);
+											let combined: u64 = roles
+												.iter()
+												.filter(|r| {
+													r.id == guild.guild || assigned.contains(&r.id)
+												})
+												.fold(0_u64, |acc, r| acc | (r.bits as u64));
+											let perms = session.decoded_permissions(combined);
+											if !perms.is_empty() {
+												section(
+													ui,
+													&theme,
+													&mut sections,
+													"Permissions",
+													full,
+												);
+												ui.label(
+													RichText::new(perms.join(", "))
+														.size(12.0)
+														.color(theme.muted),
+												);
+											}
+										}
+									}
+									let mutual_groups = if !own && !user.webhook {
+										session.mutual_group_dm_channels(state, user.id)
+									} else {
+										Vec::new()
+									};
+									if !mutual_groups.is_empty() {
+										section(
+											ui,
+											&theme,
+											&mut sections,
+											"Mutual Group DMs",
+											full,
+										);
+										for (_, name) in mutual_groups {
+											ui.label(RichText::new(name).size(body));
+										}
+									}
+									let formatted_reviews = if !user.webhook {
+										session.formatted_reviews()
+									} else {
+										Vec::new()
+									};
+									if !formatted_reviews.is_empty() {
+										section(ui, &theme, &mut sections, "Reviews", full);
+										for review in formatted_reviews {
+											ui.label(
+												RichText::new(review).size(body).color(theme.muted),
+											);
+										}
 									}
 									section(
 										ui,
@@ -3708,7 +3935,12 @@ pub fn show_with_session(
 	if (pressed_outside || escape) && opening.is_none() && action.is_none() {
 		action = Some(Action::Close);
 	}
-	crate::markdown::confirm_external_link(ui.ctx(), opening, confirm_links);
+	crate::markdown::confirm_external_link_with_native(
+		ui.ctx(),
+		opening,
+		confirm_links,
+		open_in_app,
+	);
 	action
 }
 
@@ -4547,6 +4779,7 @@ mod tests {
 						color,
 						secondary_color: None,
 						tertiary_color: None,
+						icon: None,
 						position,
 						hoist: false,
 					},
@@ -4677,5 +4910,371 @@ mod tests {
 			activity_timer(Some(1_000), None, 131_000).as_deref(),
 			Some("2:10")
 		);
+	}
+
+	#[test]
+	fn native_link_rewrite_precedes_the_real_profile_confirmation_sink() {
+		for (raw, expected) in [
+			("https://open.spotify.com/track/abc", "spotify:track:abc"),
+			(
+				"https://discord.com/channels/1/2/3",
+				"discord://-/channels/1/2/3",
+			),
+		] {
+			let state = test_support::demo_state();
+			let user = state.user.clone().unwrap();
+			let ctx = egui::Context::default();
+			let mut avatars = Avatars::default();
+			let mut opening = Some(raw.to_owned());
+			let output = ctx.run_ui(input(vec2(900.0, 850.0), vec![]), |ui| {
+				show_with_session(
+					ui,
+					&user,
+					None,
+					&state,
+					&mut avatars,
+					&mut opening,
+					&mut FormatCache::default(),
+					false,
+					true,
+					egui::pos2(50.0, 50.0),
+					&mut ProfileSession::default(),
+				);
+			});
+			let emitted =
+				output
+					.platform_output
+					.commands
+					.iter()
+					.find_map(|command| match command {
+						egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+						_ => None,
+					});
+			assert_eq!(emitted, Some(expected.to_owned()));
+			assert!(opening.is_none());
+			output.drop_without_applying_deltas();
+		}
+	}
+
+	#[test]
+	fn better_role_context_menu_copies_color_and_icon_url_from_real_state() {
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let mut state = test_support::demo_state();
+		let icon = "abcdef0123456789abcdef0123456789".to_owned();
+		let guild =
+			state
+				.permissions
+				.guilds
+				.entry(model::Id(10))
+				.or_insert(model::permissions::Guild {
+					id: model::Id(10),
+					owner: None,
+					roles: None,
+					member: None,
+				});
+		guild.roles = Some(vec![]);
+		guild
+			.roles
+			.as_mut()
+			.unwrap()
+			.push(model::permissions::Role {
+				id: model::Id(10),
+				name: "@everyone".into(),
+				bits: 0,
+				color: 0,
+				secondary_color: None,
+				tertiary_color: None,
+				icon: None,
+				position: 0,
+				hoist: false,
+			});
+		guild
+			.roles
+			.as_mut()
+			.unwrap()
+			.push(model::permissions::Role {
+				id: model::Id(101),
+				name: "Icon Role".into(),
+				bits: 0,
+				color: 0x12_3456,
+				secondary_color: None,
+				tertiary_color: None,
+				icon: Some(icon.clone()),
+				position: 1,
+				hoist: false,
+			});
+		guild.member = Some(model::permissions::Member {
+			roles: vec![model::Id(101)],
+			timeout_until: None,
+		});
+		let user = state.user.clone().unwrap();
+		let profile = model::GuildProfile {
+			guild: model::Id(10),
+			roles: vec![model::Id(101)],
+			nick: None,
+			avatar: None,
+			banner: None,
+			bio: String::new(),
+			pronouns: String::new(),
+			joined_at: None,
+		};
+		let frame = |events, better_role_context| {
+			let mut output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 850.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					role_chips(
+						ui,
+						&Theme::new(&design::palette(ui), None),
+						&state,
+						user.id,
+						&profile,
+						better_role_context,
+					);
+				},
+			);
+			output.textures_delta.clear();
+			output
+		};
+		let click = |pos: egui::Pos2, button: egui::PointerButton| {
+			vec![
+				egui::Event::PointerMoved(pos),
+				egui::Event::PointerButton {
+					pos,
+					button,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+				egui::Event::PointerButton {
+					pos,
+					button,
+					pressed: false,
+					modifiers: egui::Modifiers::NONE,
+				},
+			]
+		};
+		fn shape_labels(shapes: &[egui::epaint::ClippedShape], out: &mut Vec<String>) {
+			for shape in shapes {
+				shape_text(&shape.shape, out);
+			}
+		}
+		fn shape_text(shape: &egui::Shape, out: &mut Vec<String>) {
+			match shape {
+				egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+				egui::Shape::Vec(items) => {
+					for item in items {
+						shape_text(item, out);
+					}
+				}
+				_ => {}
+			}
+		}
+		let labels = |output: &egui::FullOutput| {
+			let mut out = vec![];
+			shape_labels(&output.shapes, &mut out);
+			out
+		};
+		frame(vec![], false).drop_without_applying_deltas();
+		let first = frame(vec![], false);
+		let chip = first
+			.shapes
+			.iter()
+			.find_map(|shape| match &shape.shape {
+				egui::Shape::Text(text) if text.galley.text() == "Icon Role" => {
+					Some(text.pos + text.galley.rect.center().to_vec2())
+				}
+				_ => None,
+			})
+			.expect("role chip rendered");
+		first.drop_without_applying_deltas();
+		frame(click(chip, egui::PointerButton::Secondary), false).drop_without_applying_deltas();
+		let menu = frame(vec![], false);
+		assert!(
+			labels(&menu)
+				.iter()
+				.all(|label| label != "Copy Role Icon URL"),
+			"disabled better role context still had a role action"
+		);
+		menu.drop_without_applying_deltas();
+		frame(vec![], true).drop_without_applying_deltas();
+		frame(click(chip, egui::PointerButton::Secondary), true).drop_without_applying_deltas();
+		let menu = frame(vec![], true);
+		let action = menu
+			.shapes
+			.iter()
+			.find_map(|shape| match &shape.shape {
+				egui::Shape::Text(text) if text.galley.text() == "Copy Role Icon URL" => {
+					Some(text.pos + text.galley.rect.center().to_vec2())
+				}
+				_ => None,
+			})
+			.expect("enabled role context menu");
+		menu.drop_without_applying_deltas();
+		let copied = frame(click(action, egui::PointerButton::Primary), true);
+		let expected = "https://cdn.discordapp.com/role-icons/101/abcdef0123456789abcdef0123456789.png?size=256";
+		assert!(
+			copied
+				.platform_output
+				.commands
+				.iter()
+				.any(|command| matches!(
+					command,
+					egui::OutputCommand::CopyText(text) if text == expected
+				)),
+			"role icon URL did not reach the clipboard sink"
+		);
+		copied.drop_without_applying_deltas();
+	}
+
+	#[test]
+	fn profile_vencord_mods_enabled_vs_disabled() {
+		let state = test_support::demo_state();
+		let mut user = state.user.clone().unwrap();
+		user.avatar = Some("0123456789abcdef0123456789abcdef".to_owned());
+
+		let mut session = ProfileSession::default();
+		let encoded_3y3 = {
+			session.fake_profile_themes = true;
+			session
+				.encode_3y3_theme_colors(0x112233, 0x445566)
+				.expect("fake_profile_themes enabled should encode 3y3")
+		};
+		let profile = model::UserProfile {
+			user: user.clone(),
+			username: user.name.clone(),
+			global_name: None,
+			banner: None,
+			accent_color: None,
+			bio: format!("hello {encoded_3y3}"),
+			pronouns: String::new(),
+			badges: Vec::new(),
+			connections: Vec::new(),
+			mutual_guilds: Vec::new(),
+			mutual_friends: Vec::new(),
+			guild: None,
+			theme_colors: None,
+			clan: None,
+			board: None,
+			limited: false,
+		};
+
+		// fake_profile_themes enabled vs disabled
+		session.fake_profile_themes = false;
+		assert_eq!(session.effective_theme_colors(Some(&profile)), None);
+		assert_eq!(session.encode_3y3_theme_colors(0x112233, 0x445566), None);
+		session.fake_profile_themes = true;
+		assert_eq!(
+			session.effective_theme_colors(Some(&profile)),
+			Some([0x112233, 0x445566])
+		);
+
+		// no_profile_themes enabled vs disabled
+		session.no_profile_themes = true;
+		assert_eq!(session.effective_theme_colors(Some(&profile)), None);
+
+		// permissions_viewer enabled vs disabled
+		assert!(session.decoded_permissions(1 << 3).is_empty());
+		session.permissions_viewer = true;
+		assert_eq!(session.decoded_permissions(1 << 3), vec!["ADMINISTRATOR"]);
+
+		// view_icons enabled vs disabled
+		assert_eq!(session.avatar_cdn_url(&user), None);
+		session.view_icons = true;
+		assert!(session.avatar_cdn_url(&user).is_some());
+
+		// better_role_context is covered by its production render test above.
+
+		// review_db enabled vs disabled
+		session
+			.reviews
+			.push(("alice".to_owned(), "great!".to_owned()));
+		assert!(session.formatted_reviews().is_empty());
+		session.review_db = true;
+		assert_eq!(session.formatted_reviews(), vec!["alice: great!"]);
+
+		// mutual_group_dms enabled vs disabled
+		let mut group_state = test_support::demo_state();
+		let mut target = user.clone();
+		target.id = Id(999_999);
+		group_state.channels.push(model::Channel {
+			icon: None,
+			last_message: None,
+			id: Id(888_888),
+			guild: None,
+			parent_id: None,
+			position: 0,
+			name: "Study Group".to_owned(),
+			kind: 3,
+			recipients: vec![target.clone()],
+			member_list_id: None,
+			message_count: None,
+			tags: None,
+		});
+		assert!(
+			session
+				.mutual_group_dm_channels(&group_state, target.id)
+				.is_empty()
+		);
+		session.mutual_group_dms = true;
+		assert_eq!(
+			session.mutual_group_dm_channels(&group_state, target.id),
+			vec![(Id(888_888), "Study Group".to_owned())]
+		);
+	}
+
+	#[test]
+	fn usrbg_fills_a_missing_banner_only_when_enabled() {
+		let state = test_support::demo_state();
+		let mut user = state.user.clone().unwrap();
+		user.id = Id(7);
+		let profile = model::UserProfile {
+			user: user.clone(),
+			username: user.name.clone(),
+			global_name: None,
+			banner: None,
+			accent_color: None,
+			bio: String::new(),
+			pronouns: String::new(),
+			badges: Vec::new(),
+			connections: Vec::new(),
+			mutual_guilds: Vec::new(),
+			mutual_friends: Vec::new(),
+			guild: None,
+			theme_colors: None,
+			clan: None,
+			board: None,
+			limited: false,
+		};
+
+		let mut session = ProfileSession {
+			usrbg_map: BTreeMap::from([(7, "https://usrbg.test/7.png".to_owned())]),
+			..ProfileSession::default()
+		};
+		assert_eq!(
+			session.usrbg_banner(&profile),
+			None,
+			"disabled paints nothing"
+		);
+		session.usrbg = true;
+		assert_eq!(
+			session.usrbg_banner(&profile).as_deref(),
+			Some("https://usrbg.test/7.png")
+		);
+
+		// A profile with its own banner keeps it: the fallback never overwrites.
+		let mut owned = profile.clone();
+		owned.banner = Some("0123456789abcdef0123456789abcdef".to_owned());
+		let url = session
+			.usrbg_banner(&owned)
+			.expect("a real banner still paints");
+		assert!(url.contains("/banners/"), "{url}");
+		assert!(!url.contains("usrbg.test"), "{url}");
 	}
 }

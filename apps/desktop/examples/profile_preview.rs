@@ -335,6 +335,7 @@ fn prime_channel_links(state: &mut client_core::State) {
 				color: 0x68ada4,
 				secondary_color: None,
 				tertiary_color: None,
+				icon: None,
 				position: 1,
 				hoist: false,
 			},
