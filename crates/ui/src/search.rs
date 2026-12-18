@@ -2640,11 +2640,13 @@ mod tests {
 				.unwrap_or_else(|| panic!("the search result card did not paint its frame"))
 		};
 		// Press and release travel in separate frames, the way the other menu tests do it: egui
-		// records the press origin while processing events, so a release delivered in the same
-		// frame as its press can be missed.
-		// Press and release travel in separate frames, the way the other menu tests do it: egui
-		// records the press origin while processing events, so a release delivered in the same
-		// frame as its press can be missed.
+		// The click follows the shape the other menu tests use: a frame that only moves the pointer,
+		// then press and release in frames of their own. egui resolves hover from the pointer
+		// position it saw on the previous pass, so the widget has to know where the pointer is
+		// before the press arrives, and a release in the same frame as its press is missed.
+		let hover = |view: &mut SearchUi, ctx: &egui::Context, pos: egui::Pos2| {
+			frame(view, ctx, vec![egui::Event::PointerMoved(pos)]).drop_without_applying_deltas();
+		};
 		let press = |pos: egui::Pos2, button: egui::PointerButton, pressed: bool| {
 			vec![
 				egui::Event::PointerMoved(pos),
@@ -2660,6 +2662,7 @@ mod tests {
 		let first = frame(&mut view, &disabled_ctx, vec![]);
 		let card = corner(&first).min + egui::vec2(6.0, 6.0);
 		first.drop_without_applying_deltas();
+		hover(&mut view, &disabled_ctx, card);
 		frame(
 			&mut view,
 			&disabled_ctx,
@@ -2693,6 +2696,7 @@ mod tests {
 		));
 		let enabled_ctx = context_for();
 		frame(&mut view, &enabled_ctx, vec![]).drop_without_applying_deltas();
+		hover(&mut view, &enabled_ctx, card);
 		frame(
 			&mut view,
 			&enabled_ctx,
@@ -2733,6 +2737,7 @@ mod tests {
 				)
 			});
 		menu.drop_without_applying_deltas();
+		hover(&mut view, &enabled_ctx, action);
 		frame(
 			&mut view,
 			&enabled_ctx,
