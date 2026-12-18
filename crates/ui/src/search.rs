@@ -2622,14 +2622,13 @@ mod tests {
 		// The card senses the click on its previous-frame rect, and its own sense is allocated
 		// before its children, so a point over a label or button would be claimed by that child.
 		// The frame paints one rounded rect with an 8px radius; clicking just inside its top-left
-		// corner lands in the 12x10 inner margin, which belongs to the card alone. Read the rect
-		// from the painted shapes rather than guessing a coordinate, so the test follows the
-		// card when its layout changes.
+		// corner lands in the 12x10 inner margin, which belongs to the card alone. Several other
+		// controls share that radius, so the card is the widest of them.
 		let corner = |output: &egui::FullOutput| {
 			output
 				.shapes
 				.iter()
-				.find_map(|shape| match &shape.shape {
+				.filter_map(|shape| match &shape.shape {
 					egui::Shape::Rect(rect)
 						if rect.corner_radius == egui::CornerRadius::from(8) =>
 					{
@@ -2637,6 +2636,7 @@ mod tests {
 					}
 					_ => None,
 				})
+				.max_by(|a, b| a.width().partial_cmp(&b.width()).unwrap())
 				.unwrap_or_else(|| panic!("the search result card did not paint its frame"))
 		};
 		let click = |pos: egui::Pos2, button: egui::PointerButton| {
@@ -2706,7 +2706,21 @@ mod tests {
 				}
 				_ => None,
 			})
-			.unwrap_or_else(|| panic!("full search context menu is missing {label}"));
+			.unwrap_or_else(|| {
+				let painted: Vec<_> = menu
+					.shapes
+					.iter()
+					.filter_map(|shape| match &shape.shape {
+						egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+						_ => None,
+					})
+					.collect();
+				panic!(
+					"full search context menu is missing {label}; clicked {:?} in card {:?}, painted {painted:?}",
+					card,
+					corner(&menu),
+				)
+			});
 		menu.drop_without_applying_deltas();
 		let copied = frame(
 			&mut view,
