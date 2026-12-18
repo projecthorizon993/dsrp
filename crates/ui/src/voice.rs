@@ -142,41 +142,10 @@ impl MessagingUi {
 		crate::vencord_mods::should_prevent_call_idle_kick(self.disable_call_idle.into())
 	}
 
-	/// Whether the user is considered idle after `idle_ms` given `custom_idle`.
-	#[must_use]
-	pub fn is_idle_after(&self, idle_ms: u64, custom_threshold_ms: Option<u64>) -> bool {
-		crate::vencord_mods::is_user_idle(idle_ms, custom_threshold_ms, self.custom_idle.into())
-	}
-
-	/// Whether streamer mode should automatically activate while streaming.
-	#[must_use]
-	pub fn auto_streamer_mode(&self, is_streaming: bool) -> bool {
-		crate::vencord_mods::should_enable_streamer_mode(
-			is_streaming,
-			self.streamer_mode_on_stream.into(),
-		)
-	}
-
 	/// Whether the Picture-in-Picture button should be shown for a video/stream tile.
 	#[must_use]
 	pub fn show_pip_button(&self, is_video: bool) -> bool {
 		crate::vencord_mods::should_show_pip_button(is_video, self.picture_in_picture.into())
-	}
-
-	/// Formats a voice-channel join/leave announcement when `vc_narrator` is enabled.
-	#[must_use]
-	pub fn vc_narration(
-		&self,
-		user_name: &str,
-		channel_name: &str,
-		joined: bool,
-	) -> Option<String> {
-		crate::vencord_mods::format_vc_narration(
-			user_name,
-			channel_name,
-			joined,
-			self.vc_narrator.into(),
-		)
 	}
 
 	/// Whether the secret ringtone should be used outside special events.
@@ -6149,11 +6118,7 @@ mod tests {
 	fn voice_vencord_mods_respect_enabled_and_disabled_states() {
 		let disabled = MessagingUi::default();
 		assert!(!disabled.prevent_call_idle_kick());
-		assert!(!disabled.is_idle_after(10_000, Some(5_000)));
-		assert!(disabled.is_idle_after(600_000, Some(5_000)));
-		assert!(!disabled.auto_streamer_mode(true));
 		assert!(!disabled.show_pip_button(true));
-		assert_eq!(disabled.vc_narration("Alice", "General", true), None);
 		assert!(!disabled.use_secret_ringtone(false));
 
 		let enabled = MessagingUi {
@@ -6166,16 +6131,8 @@ mod tests {
 			..Default::default()
 		};
 		assert!(enabled.prevent_call_idle_kick());
-		assert!(enabled.is_idle_after(10_000, Some(5_000)));
-		assert!(!enabled.is_idle_after(10_000, None));
-		assert!(enabled.auto_streamer_mode(true));
-		assert!(!enabled.auto_streamer_mode(false));
 		assert!(enabled.show_pip_button(true));
 		assert!(!enabled.show_pip_button(false));
-		assert_eq!(
-			enabled.vc_narration("Alice", "General", true).as_deref(),
-			Some("Alice joined General")
-		);
 		assert!(enabled.use_secret_ringtone(false));
 		assert!(!enabled.use_secret_ringtone(true));
 	}

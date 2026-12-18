@@ -277,11 +277,6 @@ impl MessagingUi {
 		removed
 	}
 
-	/// Returns the effective onboarding prompt delay in milliseconds under `no_onboarding_delay`.
-	#[must_use]
-	pub fn onboarding_delay_ms(&self, default_ms: u64) -> u64 {
-		crate::vencord_mods::onboarding_prompt_delay_ms(default_ms, self.no_onboarding_delay.into())
-	}
 	pub(super) fn notification_rail(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -886,7 +881,6 @@ mod tests {
 		let mut disabled = MessagingUi::default();
 		assert!(disabled.should_alert_dm(42));
 		assert!(disabled.should_alert_dm(42));
-		assert_eq!(disabled.onboarding_delay_ms(1_500), 1_500);
 		let prev: std::collections::BTreeSet<u64> = [1, 2, 3].into_iter().collect();
 		let curr: std::collections::BTreeSet<u64> = [1, 3].into_iter().collect();
 		assert!(
@@ -905,7 +899,6 @@ mod tests {
 		assert!(!enabled.should_alert_dm(42));
 		enabled.mark_dm_read(42);
 		assert!(enabled.should_alert_dm(42));
-		assert_eq!(enabled.onboarding_delay_ms(1_500), 0);
 		assert_eq!(enabled.detect_removed_relationships(&prev, &curr), vec![2]);
 	}
 }

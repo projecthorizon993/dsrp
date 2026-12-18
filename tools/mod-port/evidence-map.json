@@ -369,8 +369,8 @@
       "setting": "AddAttachments",
       "production": [
         {
-          "file": "crates/ui/src/timeline.rs",
-          "symbol": "can_attach_while_editing"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -486,8 +486,8 @@
       "setting": "ColorSighted",
       "production": [
         {
-          "file": "crates/ui/src/timeline.rs",
-          "symbol": "author_presence_shape"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -501,8 +501,8 @@
       "setting": "CustomIdle",
       "production": [
         {
-          "file": "crates/ui/src/voice.rs",
-          "symbol": "prevent_call_idle_kick"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -516,8 +516,8 @@
       "setting": "DisableCallIdle",
       "production": [
         {
-          "file": "crates/ui/src/voice.rs",
-          "symbol": "prevent_call_idle_kick"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -591,8 +591,8 @@
       "setting": "FullUserInChatbox",
       "production": [
         {
-          "file": "crates/ui/src/timeline.rs",
-          "symbol": "chatbox_user_actions_enabled"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -606,8 +606,8 @@
       "setting": "GifProviderSwitcher",
       "production": [
         {
-          "file": "crates/ui/src/emoji_picker.rs",
-          "symbol": "active_gif_search_url"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -621,8 +621,8 @@
       "setting": "GreetStickerPicker",
       "production": [
         {
-          "file": "crates/ui/src/emoji_picker.rs",
-          "symbol": "handle_greet_wave_click"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -753,8 +753,8 @@
       "setting": "NewGuildSettings",
       "production": [
         {
-          "file": "crates/ui/src/join_server.rs",
-          "symbol": "effective_join_defaults"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -798,8 +798,8 @@
       "setting": "NoOnboardingDelay",
       "production": [
         {
-          "file": "crates/ui/src/notifications.rs",
-          "symbol": "onboarding_delay_ms"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -933,12 +933,8 @@
       "setting": "PinDms",
       "production": [
         {
-          "file": "crates/ui/src/categories.rs",
-          "symbol": "toggle_pin_dm"
-        },
-        {
-          "file": "crates/ui/src/categories.rs",
-          "symbol": "pinned_dm_ids"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -1102,8 +1098,8 @@
       "setting": "SilentTyping",
       "production": [
         {
-          "file": "crates/ui/src/timeline.rs",
-          "symbol": "suppress_typing_broadcast"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -1151,8 +1147,8 @@
       "setting": "StreamerModeOnStream",
       "production": [
         {
-          "file": "crates/ui/src/voice.rs",
-          "symbol": "auto_streamer_mode"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -1196,8 +1192,8 @@
       "setting": "UnlockedAvatarZoom",
       "production": [
         {
-          "file": "crates/ui/src/timeline.rs",
-          "symbol": "avatar_crop_zoom_limit"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -1211,8 +1207,8 @@
       "setting": "UnsuppressEmbeds",
       "production": [
         {
-          "file": "crates/ui/src/timeline.rs",
-          "symbol": "message_actions_with"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -1283,8 +1279,8 @@
       "setting": "VcNarrator",
       "production": [
         {
-          "file": "crates/ui/src/voice.rs",
-          "symbol": "vc_narration"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -1298,8 +1294,8 @@
       "setting": "VoiceMessages",
       "production": [
         {
-          "file": "crates/ui/src/timeline.rs",
-          "symbol": "encode_waveform"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -1348,11 +1344,7 @@
       "production": [
         {
           "file": "crates/ui/src/lib.rs",
-          "symbol": "submit_composer"
-        },
-        {
-          "file": "crates/ui/src/vencord_mods.rs",
-          "symbol": "expand_custom_command"
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -1510,12 +1502,8 @@
       "setting": "MessageLatency",
       "production": [
         {
-          "file": "crates/ui/src/timeline.rs",
-          "symbol": "show_with_scroll"
-        },
-        {
-          "file": "crates/ui/src/vencord_mods.rs",
-          "symbol": "message_latency_ms"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -1563,8 +1551,8 @@
       "setting": "Petpet",
       "production": [
         {
-          "file": "crates/ui/src/vencord_mods.rs",
-          "symbol": "petpet_frame_scale"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -1680,12 +1668,8 @@
       "setting": "TextReplace",
       "production": [
         {
-          "file": "crates/ui/src/vencord_mods.rs",
-          "symbol": "apply_text_replace"
-        },
-        {
           "file": "crates/ui/src/lib.rs",
-          "symbol": "submit_composer"
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -1862,8 +1846,8 @@
       "setting": "Oneko",
       "production": [
         {
-          "file": "crates/ui/src/vencord_mods.rs",
-          "symbol": "step_oneko"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [
@@ -1907,8 +1891,8 @@
       "setting": "CopyFileContents",
       "production": [
         {
-          "file": "crates/ui/src/attachments.rs",
-          "symbol": "file_card"
+          "file": "crates/ui/src/lib.rs",
+          "symbol": "show"
         }
       ],
       "tests": [

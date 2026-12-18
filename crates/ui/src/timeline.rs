@@ -2,7 +2,7 @@ use crate::design::LazyHover;
 use crate::markdown::{FormatCache, Formatted, discord_url};
 use client_core::State;
 use egui::RichText;
-use model::{Id, Message, permissions};
+use model::{Id, Message};
 use std::{
 	collections::{BTreeMap, BTreeSet},
 	hash::{DefaultHasher, Hash, Hasher},
@@ -1906,38 +1906,6 @@ impl TimelineView {
 		);
 	}
 
-	#[allow(dead_code)]
-	pub(super) fn avatar_crop_zoom_limit(&self) -> f32 {
-		crate::vencord_mods::max_avatar_crop_zoom(self.unlocked_avatar_zoom.into())
-	}
-
-	#[allow(dead_code)]
-	pub(super) fn author_presence_shape(
-		&self,
-		kind: crate::vencord_mods::PresenceKind,
-	) -> crate::vencord_mods::PresenceShape {
-		crate::vencord_mods::presence_shape(kind, self.color_sighted.into())
-	}
-
-	#[allow(dead_code)]
-	pub(super) fn suppress_typing_broadcast(&self) -> bool {
-		crate::vencord_mods::should_suppress_typing_broadcast(self.silent_typing.into())
-	}
-
-	#[allow(dead_code)]
-	pub(super) fn can_attach_while_editing(&self) -> bool {
-		crate::vencord_mods::can_add_attachments_on_edit(self.add_attachments.into())
-	}
-
-	#[allow(dead_code)]
-	pub(super) fn chatbox_user_actions_enabled(&self) -> bool {
-		crate::vencord_mods::should_enable_chatbox_user_actions(self.full_user_in_chatbox.into())
-	}
-
-	#[allow(dead_code)]
-	pub(super) fn encode_waveform(&self, peaks: &[f32]) -> Option<Vec<u8>> {
-		crate::vencord_mods::encode_voice_waveform(peaks, self.voice_messages.into())
-	}
 	#[cfg(test)]
 	pub fn show(
 		&mut self,
@@ -11001,7 +10969,7 @@ mod tests {
 		state.channels[0].guild = Some(Id(10));
 		state.permissions.guilds.insert(
 			Id(10),
-			permissions::Guild {
+			model::permissions::Guild {
 				id: Id(10),
 				owner: Some(owner),
 				roles: None,
@@ -11523,22 +11491,6 @@ impl crate::MessagingUi {
 		view.apply_viewer_zoom_scroll(4.0, false);
 		assert!(view.viewer_zoom > 1.0);
 
-		// 14. unlocked_avatar_zoom
-		assert_eq!(view.avatar_crop_zoom_limit(), 2.0);
-		view.unlocked_avatar_zoom = true;
-		assert_eq!(view.avatar_crop_zoom_limit(), 5.0);
-
-		// 15. color_sighted
-		assert_eq!(
-			view.author_presence_shape(crate::vencord_mods::PresenceKind::Idle),
-			crate::vencord_mods::PresenceShape::CrescentMoon
-		);
-		view.color_sighted = true;
-		assert_eq!(
-			view.author_presence_shape(crate::vencord_mods::PresenceKind::Idle),
-			crate::vencord_mods::PresenceShape::Circle
-		);
-
 		// 16. show_timeout_duration
 		assert_eq!(
 			crate::vencord_mods::format_timeout_remaining(90, view.show_timeout_duration.into()),
@@ -11551,24 +11503,5 @@ impl crate::MessagingUi {
 			Some("1m 30s")
 		);
 
-		// 17. silent_typing
-		assert!(!view.suppress_typing_broadcast());
-		view.silent_typing = true;
-		assert!(view.suppress_typing_broadcast());
-
-		// 19. add_attachments
-		assert!(!view.can_attach_while_editing());
-		view.add_attachments = true;
-		assert!(view.can_attach_while_editing());
-
-		// 20. full_user_in_chatbox
-		assert!(!view.chatbox_user_actions_enabled());
-		view.full_user_in_chatbox = true;
-		assert!(view.chatbox_user_actions_enabled());
-
-		// 21. voice_messages
-		assert_eq!(view.encode_waveform(&[0.5]), None);
-		view.voice_messages = true;
-		assert_eq!(view.encode_waveform(&[0.5]), Some(vec![128]));
-	}
+		}
 }

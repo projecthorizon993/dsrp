@@ -208,8 +208,6 @@ fn drop_move(
 pub(super) struct Cache {
 	key: Option<CacheKey>,
 	rows: Vec<CachedRow>,
-	#[allow(dead_code)]
-	pinned_dms: crate::vencord_mods::PinnedDms,
 	last_channel_memory: crate::vencord_mods::LastChannelMemory,
 }
 impl Cache {
@@ -498,23 +496,6 @@ fn kind_label(kind: u8) -> &'static str {
 }
 
 impl MessagingUi {
-	#[allow(dead_code)]
-	pub(crate) fn toggle_pin_dm(&mut self, channel_id: Id) {
-		self.channel_cache
-			.pinned_dms
-			.toggle_pin(channel_id.0, self.pin_dms.into());
-		self.channel_cache.invalidate();
-	}
-	#[allow(dead_code)]
-	pub(crate) fn pinned_dm_ids(&self) -> Vec<Id> {
-		self.channel_cache
-			.pinned_dms
-			.list(self.pin_dms.into())
-			.iter()
-			.copied()
-			.map(Id)
-			.collect()
-	}
 	pub(crate) fn record_current_channel(&mut self, guild: Option<Id>, channel: Id) {
 		self.channel_cache.last_channel_memory.record(
 			guild.map(|g| g.0),
@@ -2421,17 +2402,8 @@ mod tests {
 	#[test]
 	fn pin_dms_and_keep_current_channel_enabled_vs_disabled() {
 		let mut ui = MessagingUi {
-			pin_dms: false,
 			..Default::default()
 		};
-		ui.toggle_pin_dm(Id(101));
-		assert!(ui.pinned_dm_ids().is_empty());
-		ui.pin_dms = true;
-		ui.toggle_pin_dm(Id(101));
-		assert_eq!(ui.pinned_dm_ids(), vec![Id(101)]);
-		ui.pin_dms = false;
-		assert!(ui.pinned_dm_ids().is_empty());
-
 		// keep_current_channel. The remembered pair is (guild, channel); a DM has no guild, and the
 		// guild is only decoration for the restore path this test exercises.
 		ui.keep_current_channel = false;
