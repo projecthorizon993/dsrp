@@ -1970,7 +1970,6 @@ impl TimelineView {
 				force_owner_crown: self.force_owner_crown,
 				show_me_your_name: self.show_me_your_name,
 				user_messages_pronouns: self.user_messages_pronouns,
-				message_latency: self.message_latency,
 				no_unblock_to_jump: self.no_unblock_to_jump,
 				quick_mention: self.quick_mention,
 				quick_reply: self.quick_reply,

@@ -5103,7 +5103,6 @@ impl MessagingUi {
 						self.timeline.force_owner_crown = self.force_owner_crown;
 						self.timeline.show_me_your_name = self.show_me_your_name;
 						self.timeline.user_messages_pronouns = self.user_messages_pronouns;
-						self.timeline.message_latency = self.message_latency;
 						self.timeline.no_blocked_messages = self.no_blocked_messages;
 						self.timeline.no_unblock_to_jump = self.no_unblock_to_jump;
 						self.timeline.quick_mention = self.quick_mention;
