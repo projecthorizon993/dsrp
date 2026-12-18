@@ -2564,7 +2564,7 @@ mod tests {
 		));
 		// Each round gets its own context: egui remembers a popup it already opened, so a second
 		// open in the same context would toggle the first menu closed instead of showing it.
-		let mut context_for = || {
+		let context_for = || {
 			let ctx = egui::Context::default();
 			design::apply(&ctx);
 			ctx

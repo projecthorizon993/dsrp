@@ -5253,8 +5253,10 @@ mod tests {
 			limited: false,
 		};
 
-		let mut session = ProfileSession::default();
-		session.usrbg_map = BTreeMap::from([(7, "https://usrbg.test/7.png".to_owned())]);
+		let mut session = ProfileSession {
+			usrbg_map: BTreeMap::from([(7, "https://usrbg.test/7.png".to_owned())]),
+			..ProfileSession::default()
+		};
 		assert_eq!(
 			session.usrbg_banner(&profile),
 			None,

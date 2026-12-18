@@ -2442,9 +2442,11 @@ mod tests {
 		ui.keep_current_channel = false;
 		assert_eq!(ui.restore_current_channel(), None);
 
-		let mut state = State::default();
-		state.gateway_connected = true;
-		state.freshness = model::Freshness::Fresh;
+		let mut state = State {
+			gateway_connected: true,
+			freshness: model::Freshness::Fresh,
+			..State::default()
+		};
 		state.channels.push(Channel {
 			id: Id(20),
 			guild: Some(Id(10)),

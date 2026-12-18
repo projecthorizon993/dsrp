@@ -6038,7 +6038,9 @@ mod tests {
 		let rect = |fix: bool| {
 			set_fix_codeblock_gap(fix);
 			let mut painted = egui::Rect::NOTHING;
-			let _ = ctx.run_ui(
+			// The measurements never reach a screen, so the texture deltas are dropped the way
+			// egui asks: cleared first. Dropping them unapplied panics inside epaint.
+			let mut output = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
 						egui::Pos2::ZERO,
@@ -6057,6 +6059,7 @@ mod tests {
 					);
 				},
 			);
+			output.textures_delta.clear();
 			painted.height()
 		};
 		let default_gap = rect(false);
