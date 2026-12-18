@@ -100,7 +100,6 @@ pub struct TimelineView {
 	pub(super) force_owner_crown: bool,
 	pub(super) show_me_your_name: bool,
 	pub(super) user_messages_pronouns: bool,
-	pub(super) message_latency: bool,
 	pub(super) no_blocked_messages: bool,
 	applied_no_blocked_messages: bool,
 	pub(super) no_unblock_to_jump: bool,
@@ -109,9 +108,7 @@ pub struct TimelineView {
 	pub(super) quick_reply: bool,
 	quick_reply_index: Option<usize>,
 	pub(super) mention_avatars: bool,
-	pub(super) unsuppress_embeds: bool,
 	pub(super) view_raw: bool,
-	pub(super) unsuppress_embed_request: Option<(Id, Id)>,
 	pub(super) message_link_embeds: bool,
 	pub(super) message_logger: bool,
 	message_log: crate::vencord_mods::MessageLogger,
@@ -1141,7 +1138,6 @@ pub(crate) fn message_actions_with(
 		&mut Option<(Id, model::ReactionEmoji, bool)>,
 	)>,
 	quick_mention: (bool, &mut Option<String>),
-	unsuppress_embeds: (bool, &mut Option<(Id, Id)>),
 	view_raw: bool,
 	mut extras: Option<&mut dyn FnMut(&mut egui::Ui)>,
 ) {
@@ -1151,7 +1147,6 @@ pub(crate) fn message_actions_with(
 	let (can_pin, pinned, pin_request) = pin;
 	let (can_thread, thread_request) = thread;
 	let (quick_mention_enabled, quick_mention_insert) = quick_mention;
-	let (unsuppress_embeds_enabled, unsuppress_embed_request) = unsuppress_embeds;
 	popup.show(|ui| {
 		ui.set_min_width(160.0);
 		if !extension_actions.is_empty() {
@@ -1220,12 +1215,7 @@ pub(crate) fn message_actions_with(
 			);
 			ui.close();
 		}
-		if crate::vencord_mods::can_unsuppress_embeds(
-			message.embeds_suppressed,
-			unsuppress_embeds_enabled.into(),
-		) && ui.button("Unsuppress Embeds").clicked()
 		{
-			*unsuppress_embed_request = Some((message.channel, message.id));
 			ui.close();
 		}
 		// `viewRaw`: the raw inspection payload leaves through the clipboard, the same lane
@@ -1981,12 +1971,10 @@ impl TimelineView {
 				show_me_your_name: self.show_me_your_name,
 				user_messages_pronouns: self.user_messages_pronouns,
 				message_latency: self.message_latency,
-				no_blocked_messages: self.no_blocked_messages,
 				no_unblock_to_jump: self.no_unblock_to_jump,
 				quick_mention: self.quick_mention,
 				quick_reply: self.quick_reply,
 				mention_avatars: self.mention_avatars,
-				unsuppress_embeds: self.unsuppress_embeds,
 				view_raw: self.view_raw,
 				message_link_embeds: self.message_link_embeds,
 				message_logger: self.message_logger,
@@ -3227,20 +3215,6 @@ impl TimelineView {
 															.color(colors.muted),
 													);
 												}
-												if self.message_latency
-													&& let Some((ms, _tier)) =
-														crate::vencord_mods::message_latency_ms(
-															0,
-															0,
-															crate::vencord_mods::ModState::Enabled,
-														) && ms > 0
-												{
-													ui.label(
-														RichText::new(format!("{ms}ms"))
-															.size(11.0)
-															.color(colors.muted),
-													);
-												}
 												if self.show_timeout_duration
 													&& state
 														.user
@@ -4363,7 +4337,6 @@ impl TimelineView {
 										(reaction.emoji.clone(), &mut self.reaction_users)
 									}),
 								(self.quick_mention, &mut self.quick_mention_insert),
-								(self.unsuppress_embeds, &mut self.unsuppress_embed_request),
 								self.view_raw,
 								None,
 							);
@@ -11405,17 +11378,6 @@ impl crate::MessagingUi {
 		);
 		set_valid_user(false);
 
-		// 6. unsuppress_embeds
-		assert!(!crate::vencord_mods::can_unsuppress_embeds(
-			true,
-			view.unsuppress_embeds.into()
-		));
-		view.unsuppress_embeds = true;
-		assert!(crate::vencord_mods::can_unsuppress_embeds(
-			true,
-			view.unsuppress_embeds.into()
-		));
-
 		// 7. message_link_embeds
 		let link = "https://discord.com/channels/1/2/3";
 		assert_eq!(
@@ -11502,6 +11464,5 @@ impl crate::MessagingUi {
 				.as_deref(),
 			Some("1m 30s")
 		);
-
-		}
+	}
 }

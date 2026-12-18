@@ -1474,7 +1474,6 @@ impl SearchUi {
 				let mut thread_request = None;
 				let mut forward_request = None;
 				let mut quick_mention_insert = None;
-				let mut unsuppress_embed_request = None;
 				let mut search_reply = None;
 				let web_url =
 					(!hit.excerpt.trim().is_empty()).then(|| self.web_search_url(&hit.excerpt));
@@ -1493,7 +1492,6 @@ impl SearchUi {
 					(false, &mut forward_request),
 					None,
 					(false, &mut quick_mention_insert),
-					(false, &mut unsuppress_embed_request),
 					self.view_raw,
 					Some(&mut |ui| {
 						if jumpable && ui.button("Jump to Message").clicked() {

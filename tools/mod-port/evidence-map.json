@@ -1885,8 +1885,8 @@
       ],
       "tests": [
         {
-          "file": "crates/ui/src/vencord_mods.rs",
-          "symbol": "text_files_and_voice_waveforms_enabled_vs_disabled"
+          "file": "crates/ui/src/settings.rs",
+          "symbol": "settings_vencord_mods_respect_enabled_and_disabled_states"
         }
       ]
     },
@@ -1895,13 +1895,13 @@
       "production": [
         {
           "file": "crates/ui/src/attachments.rs",
-          "symbol": "show_subset"
+          "symbol": "show"
         }
       ],
       "tests": [
         {
-          "file": "crates/ui/src/vencord_mods.rs",
-          "symbol": "text_files_and_voice_waveforms_enabled_vs_disabled"
+          "file": "crates/ui/src/attachments.rs",
+          "symbol": "voice_download_offers_saving_a_voice_message_only_when_enabled"
         }
       ]
     },

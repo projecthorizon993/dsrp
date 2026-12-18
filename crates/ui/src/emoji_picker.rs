@@ -317,8 +317,6 @@ pub(crate) struct Picker {
 	pub better_gif_picker: bool,
 	pub better_gif_alt_text: bool,
 	pub gif_provider_switcher: bool,
-	#[allow(dead_code)]
-	pub gif_provider: crate::vencord_mods::GifProvider,
 	pub greet_sticker_picker: bool,
 	stickers: crate::stickers::Browser,
 	reaction: Option<(Target, egui::Rect, egui::Id)>,
@@ -353,7 +351,6 @@ impl Default for Picker {
 			better_gif_picker: false,
 			better_gif_alt_text: false,
 			gif_provider_switcher: false,
-			gif_provider: crate::vencord_mods::GifProvider::default(),
 			greet_sticker_picker: false,
 			stickers: crate::stickers::Browser::default(),
 			reaction: None,
@@ -536,18 +533,6 @@ impl Picker {
 		self.gif_query = query.chars().take(64).collect();
 		self.gif_changed_at = None;
 	}
-	#[allow(dead_code)]
-	pub(crate) fn handle_greet_wave_click(&mut self, is_secondary_click: bool) -> bool {
-		if crate::vencord_mods::should_open_greet_sticker_picker(
-			is_secondary_click,
-			self.greet_sticker_picker.into(),
-		) {
-			self.open_stickers(None);
-			true
-		} else {
-			false
-		}
-	}
 	pub(crate) fn clone_expression_url(
 		&self,
 		id: u64,
@@ -559,14 +544,6 @@ impl Picker {
 			is_sticker,
 			animated,
 			self.expression_cloner.into(),
-		)
-	}
-	#[allow(dead_code)]
-	pub(crate) fn active_gif_search_url(&self, query: &str) -> String {
-		crate::vencord_mods::gif_search_url(
-			query,
-			self.gif_provider,
-			self.gif_provider_switcher.into(),
 		)
 	}
 	pub(crate) fn search_stickers(&mut self, query: &str) {
@@ -3922,23 +3899,5 @@ pub(crate) fn debug_gif_retry(state: &mut State) {
 			),
 			"GIF: happy cat"
 		);
-
-		// gif_provider_switcher
-		picker.gif_provider = crate::vencord_mods::GifProvider::Tenor;
-		picker.gif_provider_switcher = false;
-		assert!(picker.active_gif_search_url("cats").contains("klipy.com"));
-		picker.gif_provider_switcher = true;
-		assert!(
-			picker
-				.active_gif_search_url("cats")
-				.contains("tenor.googleapis.com")
-		);
-
-		// greet_sticker_picker
-		picker.greet_sticker_picker = false;
-		assert!(!picker.handle_greet_wave_click(true));
-		picker.greet_sticker_picker = true;
-		assert!(picker.handle_greet_wave_click(true));
-		assert!(matches!(picker.tab, Tab::Stickers));
 	}
 }

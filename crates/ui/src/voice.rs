@@ -6123,10 +6123,7 @@ mod tests {
 
 		let enabled = MessagingUi {
 			disable_call_idle: true,
-			custom_idle: true,
-			streamer_mode_on_stream: true,
 			picture_in_picture: true,
-			vc_narrator: true,
 			secret_ring_tone: true,
 			..Default::default()
 		};

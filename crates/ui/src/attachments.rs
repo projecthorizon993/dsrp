@@ -280,13 +280,6 @@ fn file_card(
 				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 					ui.spacing_mut().item_spacing.x = 6.0;
 					let download_resp = download_button(ui, attachment, download, demo);
-					if download.copy_file_contents
-						&& matches!(kind, FileKind::Text | FileKind::Code)
-						&& let Some(url) = attachment.media.url.as_deref()
-						&& ui.small_button("Copy").clicked()
-					{
-						ui.ctx().copy_text(url.to_owned());
-					}
 					ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
 						ui.vertical(|ui| {
 							ui.spacing_mut().item_spacing.y = 0.0;
@@ -483,10 +476,6 @@ pub(crate) fn show_subset(
 						surface.keep(&response);
 						if attachment.is_voice_message() {
 							if download.voice_download {
-								let _name = crate::vencord_mods::voice_message_download_name(
-									message.id.0,
-									crate::vencord_mods::ModState::Enabled,
-								);
 								if ui.small_button("Save voice").clicked() {
 									download.request = Some(attachment.clone());
 								}
@@ -588,7 +577,6 @@ pub struct DownloadUi {
 	pub(crate) nsfw_channel: bool,
 	pub(crate) image_link: bool,
 	pub(crate) reverse_image_search: bool,
-	pub(crate) copy_file_contents: bool,
 	pub(crate) voice_download: bool,
 	pub(crate) dearrow: bool,
 	pub(crate) fix_youtube_embeds: bool,
@@ -1340,6 +1328,142 @@ pub fn estimated_height(attachments: &[Attachment], width: f32) -> f32 {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn voice_download_offers_saving_a_voice_message_only_when_enabled() {
+		let ctx = egui::Context::default();
+		let voice = Attachment {
+			duration_ms: Some(2_000),
+			waveform: vec![128],
+			id: Id(3),
+			filename: "voice-message.ogg".into(),
+			description: None,
+			content_type: Some("audio/ogg".into()),
+			size: 512,
+			spoiler: false,
+			media: model::EmbedMedia {
+				url: Some("https://cdn.discordapp.com/attachments/2/3/voice-message.ogg".into()),
+				..Default::default()
+			},
+		};
+		let message = Message {
+			poll: None,
+			sticker_items: vec![],
+			id: Id(1),
+			channel: Id(2),
+			author: model::User {
+				id: Id(4),
+				name: "Synthetic".into(),
+				avatar: None,
+				webhook: false,
+				kind: Default::default(),
+				discriminator: 0,
+				primary_guild: None,
+			},
+			content: String::new(),
+			author_nick: None,
+			author_roles: vec![],
+			mention_roles: vec![],
+			mention_everyone: false,
+			suppress_notifications: false,
+			mentions: vec![],
+			edited: false,
+			edited_at: None,
+			revision: 0,
+			nonce: None,
+			reply_to: None,
+			kind: 0,
+			reply_deleted: false,
+			interaction: None,
+			forwarded: false,
+			unsupported: false,
+			extra_content: Default::default(),
+			components: vec![],
+			application_id: None,
+			ephemeral: false,
+			flags: 0,
+			embeds: vec![],
+			embeds_suppressed: false,
+			reactions: None,
+			attachments: vec![voice.clone()],
+		};
+		let mut frame = |download: &mut DownloadUi, events: Vec<egui::Event>| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(640.0, 480.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					show(
+						ui,
+						&message,
+						&mut Avatars::default(),
+						&mut None,
+						&mut None,
+						download,
+						&mut crate::audio::AudioUi::default(),
+						&mut crate::video::VideoUi::default(),
+						false,
+						&mut crate::select::Surface::new(ui, "voice-download-test"),
+						crate::design::MessageCardSurface::Conversation,
+					)
+				},
+			);
+			output.drop_without_applying_deltas();
+			output
+		};
+		// The button only exists with the mod on, so the disabled frame paints no such text.
+		let mut disabled = DownloadUi::default();
+		let painted = frame(&mut disabled, vec![]);
+		assert!(
+			!painted.shapes.iter().any(
+				|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == "Save voice")
+			),
+			"disabled voice download still offered a save button"
+		);
+		assert!(disabled.request.is_none());
+
+		let mut enabled = DownloadUi::default();
+		enabled.voice_download = true;
+		let offered = frame(&mut enabled, vec![]);
+		let button = offered
+			.shapes
+			.iter()
+			.find_map(|shape| match &shape.shape {
+				egui::Shape::Text(text) if text.galley.text() == "Save voice" => {
+					Some(text.pos + text.galley.rect.center().to_vec2())
+				}
+				_ => None,
+			})
+			.expect("enabled voice download offers a save button");
+		let _ = frame(
+			&mut enabled,
+			vec![
+				egui::Event::PointerMoved(button),
+				egui::Event::PointerButton {
+					pos: button,
+					button: egui::PointerButton::Primary,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+				egui::Event::PointerButton {
+					pos: button,
+					button: egui::PointerButton::Primary,
+					pressed: false,
+					modifiers: egui::Modifiers::NONE,
+				},
+			],
+		);
+		assert_eq!(
+			enabled.request.as_ref(),
+			Some(&voice),
+			"saving a voice message must reach the download sink"
+		);
+	}
 
 	#[test]
 	fn large_image_galleries_use_three_square_columns_and_narrow_layouts_fit() {

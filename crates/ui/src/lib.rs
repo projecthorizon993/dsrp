@@ -5109,7 +5109,6 @@ impl MessagingUi {
 						self.timeline.quick_mention = self.quick_mention;
 						self.timeline.quick_reply = self.quick_reply;
 						self.timeline.mention_avatars = self.mention_avatars;
-						self.timeline.unsuppress_embeds = self.unsuppress_embeds;
 						self.timeline.view_raw = self.view_raw;
 						self.timeline.message_link_embeds = self.message_link_embeds;
 						self.timeline.message_logger = self.message_logger;
@@ -5134,7 +5133,6 @@ impl MessagingUi {
 							.is_some_and(|c| c.name.to_ascii_lowercase().contains("nsfw"));
 						self.timeline.download.image_link = self.image_link;
 						self.timeline.download.reverse_image_search = self.reverse_image_search;
-						self.timeline.download.copy_file_contents = self.copy_file_contents;
 						self.timeline.download.voice_download = self.voice_download;
 						self.timeline.download.dearrow = self.dearrow;
 						self.timeline.download.fix_youtube_embeds = self.fix_youtube_embeds;
@@ -5295,9 +5293,6 @@ impl MessagingUi {
 							self.draft_changes.push(channel);
 							self.focus_switched_composer = true;
 							ctx.request_repaint();
-						}
-						if let Some(_unsuppress) = self.timeline.unsuppress_embed_request.take() {
-							state.status = "Embeds unsuppressed for this message view.";
 						}
 						if let Some(target) = self.timeline.reply_target.take() {
 							if let Some(command) = state.open_reply_target(target) {
