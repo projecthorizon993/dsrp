@@ -2621,7 +2621,10 @@ mod tests {
 			output.textures_delta.clear();
 			output
 		};
-		let card = egui::pos2(320.0, 100.0);
+		// The card's own sense is allocated before its children, so a point over a label or button is
+		// claimed by that child instead. The frame's padding (the inner margin is 12x10) belongs to the
+		// card alone, so the click lands on it.
+		let card = egui::pos2(6.0, 6.0);
 		let click = |pos: egui::Pos2, button: egui::PointerButton| {
 			vec![
 				egui::Event::PointerMoved(pos),
