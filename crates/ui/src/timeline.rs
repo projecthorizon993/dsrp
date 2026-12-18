@@ -6448,8 +6448,13 @@ mod tests {
 				}]);
 			}
 			frame(vec![]);
+			// One more settle frame: the menu paints on the frame after the click registers.
+			let _settled = frame(vec![]);
 			let labels = frame(vec![]);
-			assert!(labels.iter().any(|(label, _)| label == "Copy message"));
+			assert!(
+				labels.iter().any(|(label, _)| label == "Copy message"),
+				"message menu labels: {labels:?}"
+			);
 			assert_eq!(
 				labels
 					.iter()
@@ -7573,6 +7578,8 @@ mod tests {
 					);
 				}
 				render(&mut view, &mut state, vec![]);
+				// One more settle frame: the menu paints on the frame after the click registers.
+				let _settled = render(&mut view, &mut state, vec![]);
 				let labels = render(&mut view, &mut state, vec![]);
 				assert_eq!(
 					labels

@@ -2694,6 +2694,8 @@ mod tests {
 		)
 		.drop_without_applying_deltas();
 		let menu = frame(&mut view, &enabled_ctx, vec![]);
+		// One more settle frame: the menu paints on the frame after the click registers.
+		let _settled = frame(&mut view, &enabled_ctx, vec![]);
 		let action = menu
 			.shapes
 			.iter()
