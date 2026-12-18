@@ -2642,6 +2642,9 @@ mod tests {
 		// Press and release travel in separate frames, the way the other menu tests do it: egui
 		// records the press origin while processing events, so a release delivered in the same
 		// frame as its press can be missed.
+		// Press and release travel in separate frames, the way the other menu tests do it: egui
+		// records the press origin while processing events, so a release delivered in the same
+		// frame as its press can be missed.
 		let press = |pos: egui::Pos2, button: egui::PointerButton, pressed: bool| {
 			vec![
 				egui::Event::PointerMoved(pos),
@@ -2653,23 +2656,22 @@ mod tests {
 				},
 			]
 		};
-		let click = |view: &mut SearchUi,
-		             ctx: &egui::Context,
-		             pos: egui::Pos2,
-		             button: egui::PointerButton| {
-			frame(view, ctx, press(pos, button, true)).drop_without_applying_deltas();
-			frame(view, ctx, press(pos, button, false)).drop_without_applying_deltas();
-		};
 		let disabled_ctx = context_for();
 		let first = frame(&mut view, &disabled_ctx, vec![]);
 		let card = corner(&first).min + egui::vec2(6.0, 6.0);
 		first.drop_without_applying_deltas();
-		click(
+		frame(
 			&mut view,
 			&disabled_ctx,
-			card,
-			egui::PointerButton::Secondary,
-		);
+			press(card, egui::PointerButton::Secondary, true),
+		)
+		.drop_without_applying_deltas();
+		frame(
+			&mut view,
+			&disabled_ctx,
+			press(card, egui::PointerButton::Secondary, false),
+		)
+		.drop_without_applying_deltas();
 		let menu = frame(&mut view, &disabled_ctx, vec![]);
 		let label = crate::i18n::translate("timeline-message-actions-copy-message-id");
 		let menu_text: Vec<_> = menu
@@ -2691,12 +2693,18 @@ mod tests {
 		));
 		let enabled_ctx = context_for();
 		frame(&mut view, &enabled_ctx, vec![]).drop_without_applying_deltas();
-		click(
+		frame(
 			&mut view,
 			&enabled_ctx,
-			card,
-			egui::PointerButton::Secondary,
-		);
+			press(card, egui::PointerButton::Secondary, true),
+		)
+		.drop_without_applying_deltas();
+		frame(
+			&mut view,
+			&enabled_ctx,
+			press(card, egui::PointerButton::Secondary, false),
+		)
+		.drop_without_applying_deltas();
 		// from the settled frame rather than the one that opens it.
 		let _opening = frame(&mut view, &enabled_ctx, vec![]);
 		let menu = frame(&mut view, &enabled_ctx, vec![]);
@@ -2725,12 +2733,18 @@ mod tests {
 				)
 			});
 		menu.drop_without_applying_deltas();
-		click(
+		frame(
 			&mut view,
 			&enabled_ctx,
-			action,
-			egui::PointerButton::Primary,
-		);
+			press(action, egui::PointerButton::Primary, true),
+		)
+		.drop_without_applying_deltas();
+		frame(
+			&mut view,
+			&enabled_ctx,
+			press(action, egui::PointerButton::Primary, false),
+		)
+		.drop_without_applying_deltas();
 		let copied = frame(&mut view, &enabled_ctx, vec![]);
 		assert!(
 			copied
