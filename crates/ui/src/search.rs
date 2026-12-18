@@ -2755,13 +2755,13 @@ mod tests {
 			press(action, egui::PointerButton::Primary, true),
 		)
 		.drop_without_applying_deltas();
-		frame(
+		// The menu action copies on release, so inspect that frame's platform output rather than
+		// discarding it and looking for a one-frame clipboard command in the next frame.
+		let copied = frame(
 			&mut view,
 			&enabled_ctx,
 			press(action, egui::PointerButton::Primary, false),
-		)
-		.drop_without_applying_deltas();
-		let copied = frame(&mut view, &enabled_ctx, vec![]);
+		);
 		assert!(
 			copied
 				.platform_output
