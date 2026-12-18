@@ -1215,9 +1215,6 @@ pub(crate) fn message_actions_with(
 			);
 			ui.close();
 		}
-		{
-			ui.close();
-		}
 		// `viewRaw`: the raw inspection payload leaves through the clipboard, the same lane
 		// the other copy actions use, so it works without a permission prompt.
 		if view_raw
