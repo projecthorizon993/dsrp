@@ -469,6 +469,7 @@ mod tests {
 
 	#[test]
 	fn typing_tweaks_flag_toggles_role_coloring_gate() {
+		let _guard = crate::vencord_mods::FLAG_LOCK.lock().unwrap();
 		let prev = tweaks();
 		set_tweaks(false);
 		assert!(!tweaks());
@@ -479,6 +480,7 @@ mod tests {
 
 	#[test]
 	fn no_typing_animation_flag_reaches_the_dots() {
+		let _guard = crate::vencord_mods::FLAG_LOCK.lock().unwrap();
 		// `noTypingAnimation` inverts into the animate flag, so the two have to move together.
 		let prev = animate();
 		set_animate(true);

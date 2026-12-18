@@ -2621,10 +2621,26 @@ mod tests {
 			output.textures_delta.clear();
 			output
 		};
-		// The card's own sense is allocated before its children, so a point over a label or button is
-		// claimed by that child instead. The frame's padding (the inner margin is 12x10) belongs to the
-		// card alone, so the click lands on it.
-		let card = egui::pos2(6.0, 6.0);
+		// The card senses the click on its previous-frame rect, and its own sense is allocated
+		// before its children, so a point over a label or button would be claimed by that child.
+		// The frame paints one rounded rect with an 8px radius; clicking just inside its top-left
+		// corner lands in the 12x10 inner margin, which belongs to the card alone. Read the rect
+		// from the painted shapes rather than guessing a coordinate, so the test follows the
+		// card when its layout changes.
+		let corner = |output: &egui::FullOutput| {
+			output
+				.shapes
+				.iter()
+				.find_map(|shape| match &shape.shape {
+					egui::Shape::Rect(rect)
+						if rect.corner_radius == egui::CornerRadius::from(8) =>
+					{
+						Some(rect.rect)
+					}
+					_ => None,
+				})
+				.unwrap_or_else(|| panic!("the search result card did not paint its frame"))
+		};
 		let click = |pos: egui::Pos2, button: egui::PointerButton| {
 			vec![
 				egui::Event::PointerMoved(pos),
@@ -2643,7 +2659,9 @@ mod tests {
 			]
 		};
 		let disabled_ctx = context_for();
-		frame(&mut view, &disabled_ctx, vec![]).drop_without_applying_deltas();
+		let first = frame(&mut view, &disabled_ctx, vec![]);
+		let card = corner(&first) + egui::vec2(6.0, 6.0);
+		first.drop_without_applying_deltas();
 		frame(
 			&mut view,
 			&disabled_ctx,

@@ -668,12 +668,6 @@ pub const fn should_allow_jump_without_unblock(state: ModState) -> bool {
 	state.is_enabled()
 }
 
-/// `iLoveSpam`: prevents hiding messages flagged as likely spam.
-#[must_use]
-pub const fn should_show_likely_spam(state: ModState) -> bool {
-	state.is_enabled()
-}
-
 /// `showAllMessageButtons`: always shows all message toolbar buttons without holding Shift.
 #[must_use]
 pub const fn should_show_all_message_buttons(shift_held: bool, state: ModState) -> bool {
@@ -681,6 +675,16 @@ pub const fn should_show_all_message_buttons(shift_held: bool, state: ModState) 
 }
 
 pub(crate) const MAX_QUICK_REACTIONS: usize = 20;
+
+/// Serializes every test that mutates a process-wide preference flag.
+///
+/// The flags are globals (`markdown::set_fix_codeblock_gap`, `timeline::set_valid_user`,
+/// `typing::set_animate`, ...) because the code that reads them sits far below the code that
+/// owns the preference. Cargo runs a crate's tests on parallel threads, so two tests that
+/// each set a flag to its own value observe each other's unless they take turns. Serially
+/// running the mutators keeps every assertion about what a flag was.
+#[cfg(test)]
+pub(crate) static FLAG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// `moreQuickReactions`: returns the maximum number of quick reaction buttons on a message.
 #[must_use]
@@ -2073,7 +2077,7 @@ pub fn resolve_reply_preview<'a>(
 	}
 }
 
-/// `validUser`: resolves `<@user_id>` display name from cache instead of `@unknown-user`.
+/// `validUser`: resolves `<@user_id>` display name from cache instead of the raw id.
 #[must_use]
 pub fn resolve_unknown_mention(user_id: u64, cached_name: Option<&str>, state: ModState) -> String {
 	if state.is_enabled()
@@ -2081,8 +2085,7 @@ pub fn resolve_unknown_mention(user_id: u64, cached_name: Option<&str>, state: M
 	{
 		return format!("@{name}");
 	}
-	let _ = user_id;
-	"@unknown-user".to_owned()
+	format!("@{user_id}")
 }
 
 /// `vcNarrator`: formats voice channel join/leave announcements for speech synthesis.
@@ -2471,8 +2474,6 @@ mod tests {
 		assert!(should_hide_blocked_message(true, ModState::Enabled));
 		assert!(!should_allow_jump_without_unblock(ModState::Disabled));
 		assert!(should_allow_jump_without_unblock(ModState::Enabled));
-		assert!(!should_show_likely_spam(ModState::Disabled));
-		assert!(should_show_likely_spam(ModState::Enabled));
 	}
 
 	#[test]
@@ -3033,12 +3034,15 @@ mod tests {
 		);
 		assert_eq!(
 			resolve_unknown_mention(1, Some("alice"), ModState::Disabled),
-			"@unknown-user"
+			"@1"
 		);
 		assert_eq!(
 			resolve_unknown_mention(1, Some("alice"), ModState::Enabled),
 			"@alice"
 		);
+		// Nothing cached means no name to resolve, so the id is the honest label in both
+		// states rather than a made-up handle.
+		assert_eq!(resolve_unknown_mention(1, None, ModState::Enabled), "@1");
 		assert_eq!(
 			format_vc_narration("Alice", "General", true, ModState::Disabled),
 			None

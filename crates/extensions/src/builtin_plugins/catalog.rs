@@ -477,8 +477,8 @@ pub const ALL: &[Plugin] = &[
 		id: "iLoveSpam",
 		name: "iLoveSpam",
 		description: "Do not hide messages from 'likely spammers'",
-		port: Port::NativeOptIn,
-		note: "Messages flagged as likely spam remain visible instead of collapsed",
+		port: Port::Partial,
+		note: "Nothing here hides a likely-spam message in the first place, so there is no collapse to undo: the timeline shows those messages either way. Reachable as a preference only",
 		setting: Some(Setting::ILoveSpam),
 	},
 	Plugin {

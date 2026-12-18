@@ -1831,14 +1831,7 @@ impl TimelineView {
 
 	pub(super) fn should_hide_message(&self, state: &State, message: &Message) -> bool {
 		let blocked = state.user_blocked(message.author.id) == Some(true);
-		if crate::vencord_mods::should_hide_blocked_message(
-			blocked,
-			self.no_blocked_messages.into(),
-		) {
-			return true;
-		}
-		let likely_spam = (message.flags & (1 << 20)) != 0;
-		likely_spam && !crate::vencord_mods::should_show_likely_spam(self.i_love_spam.into())
+		crate::vencord_mods::should_hide_blocked_message(blocked, self.no_blocked_messages.into())
 	}
 
 	pub(super) fn can_jump_to_reply(&self, state: &State, reply: Id) -> bool {
@@ -3245,10 +3238,10 @@ impl TimelineView {
 												if self.force_owner_crown
 													&& let Some(guild_id) = state
 														.channel(message.channel)
-														.and_then(|c| c.guild) && state
-													.guilds
-													.iter()
-													.any(|g| g.id == guild_id)
+														.and_then(|c| c.guild) && let Some(guild) =
+													state.permissions.guilds.get(&guild_id) && guild
+													.owner
+													== Some(message.author.id)
 												{
 													ui.label(
 														RichText::new("♛")
@@ -10991,6 +10984,65 @@ mod tests {
 	}
 
 	#[test]
+	fn owner_crown_paints_only_for_the_guild_owner_and_only_when_enabled() {
+		let mut state = channel_messages(20, 0);
+		// The only message is authored by the guild owner, and the second by someone who is not.
+		let owner = Id(42);
+		let mut message = text_message(1);
+		message.channel = Id(20);
+		message.author.id = owner;
+		message.content = "Owner row".into();
+		state.timeline.insert(message, false, false).unwrap();
+		let mut other = text_message(2);
+		other.channel = Id(20);
+		other.author.id = Id(43);
+		other.content = "Member row".into();
+		state.timeline.insert(other, false, false).unwrap();
+		// Move the channel into a guild and give the snapshot an owner, so the crown has a
+		// real guild owner to match rather than "the channel has a guild".
+		state.channels[0].guild = Some(Id(10));
+		state.permissions.guilds.insert(
+			Id(10),
+			crate::model::permissions::Guild {
+				id: Id(10),
+				owner: Some(owner),
+				roles: None,
+				member: None,
+			},
+		);
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let painted = |view: &mut TimelineView| {
+			let labels = paint_timeline(&ctx, view, &mut state, 0);
+			labels.keys().any(|label| label.contains('♛'))
+		};
+		let mut view = TimelineView::default();
+		for _ in 0..3 {
+			painted(&mut view);
+		}
+		assert!(!painted(&mut view), "disabled must not crown anyone");
+		view.force_owner_crown = true;
+		for _ in 0..3 {
+			painted(&mut view);
+		}
+		assert!(painted(&mut view), "the owner's row carries the crown");
+		// The crown marks the owner, not every message in a guild.
+		state.permissions.guilds.get_mut(&Id(10)).unwrap().owner = Some(Id(43));
+		for _ in 0..3 {
+			painted(&mut view);
+		}
+		assert!(painted(&mut view), "the new owner's row carries the crown");
+		state.permissions.guilds.get_mut(&Id(10)).unwrap().owner = None;
+		for _ in 0..3 {
+			painted(&mut view);
+		}
+		assert!(
+			!painted(&mut view),
+			"a guild with no known owner has no owner to crown"
+		);
+	}
+
+	#[test]
 	fn arriving_messages_keep_the_live_edge_in_view() {
 		let ctx = egui::Context::default();
 		crate::design::apply(&ctx);
@@ -11300,6 +11352,7 @@ impl crate::MessagingUi {
 
 	#[test]
 	fn vencord_timeline_mods_enabled_vs_disabled() {
+		let _guard = crate::vencord_mods::FLAG_LOCK.lock().unwrap();
 		let mut view = TimelineView::default();
 		let mut state = State::default();
 		let mut blocked_msg = text_message(100);
@@ -11318,14 +11371,6 @@ impl crate::MessagingUi {
 		view.no_blocked_messages = true;
 		assert!(view.should_hide_message(&state, &blocked_msg));
 		view.no_blocked_messages = false;
-
-		// 18. i_love_spam
-		let mut spam_msg = text_message(101);
-		spam_msg.flags = 1 << 20;
-		assert!(view.should_hide_message(&state, &spam_msg));
-		view.i_love_spam = true;
-		assert!(!view.should_hide_message(&state, &spam_msg));
-		view.i_love_spam = false;
 
 		// 2. no_unblock_to_jump
 		state.selected = Some(blocked_msg.channel);
@@ -11384,7 +11429,7 @@ impl crate::MessagingUi {
 		set_valid_user(false);
 		assert_eq!(
 			crate::vencord_mods::resolve_unknown_mention(42, Some("alice"), valid_user().into()),
-			"@unknown-user"
+			"@42"
 		);
 		view.valid_user = true;
 		set_valid_user(view.valid_user);

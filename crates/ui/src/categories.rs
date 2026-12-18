@@ -2432,13 +2432,14 @@ mod tests {
 		ui.pin_dms = false;
 		assert!(ui.pinned_dm_ids().is_empty());
 
-		// keep_current_channel
+		// keep_current_channel. The remembered pair is (guild, channel); a DM has no guild, and the
+		// guild is only decoration for the restore path this test exercises.
 		ui.keep_current_channel = false;
-		ui.record_current_channel(Some(Id(10)), Id(20));
+		ui.record_current_channel(None, Id(20));
 		assert_eq!(ui.restore_current_channel(), None);
 		ui.keep_current_channel = true;
-		ui.record_current_channel(Some(Id(10)), Id(20));
-		assert_eq!(ui.restore_current_channel(), Some((Some(Id(10)), Id(20))));
+		ui.record_current_channel(None, Id(20));
+		assert_eq!(ui.restore_current_channel(), Some((None, Id(20))));
 		ui.keep_current_channel = false;
 		assert_eq!(ui.restore_current_channel(), None);
 
@@ -2447,14 +2448,18 @@ mod tests {
 			freshness: model::Freshness::Fresh,
 			..State::default()
 		};
+		// A DM rather than a guild channel: a guild channel needs the guild and a permission
+		// snapshot in the fixture before `State::select` will open it, and neither is what
+		// this test is about. `keepCurrentChannel` restores the channel the user was last in,
+		// and a DM is the channel kind this client always lets you open.
 		state.channels.push(Channel {
 			id: Id(20),
-			guild: Some(Id(10)),
+			guild: None,
 			parent_id: None,
 			position: 0,
 			name: "Synthetic".into(),
-			kind: 0,
-			recipients: vec![],
+			kind: 1,
+			recipients: vec![Id(42)],
 			member_list_id: None,
 			tags: None,
 			message_count: None,

@@ -1662,17 +1662,22 @@ impl Formatted {
 						reserve(ui);
 						let colors = crate::design::palette(ui);
 						let user = crate::mentions::find_user(id, render.users, render.source);
-						let label = if user.is_some() {
-							crate::mentions::mention_label(id, render.users, render.source)
-						} else {
+						let label = if user.is_none() && crate::timeline::valid_user() {
+							// `validUser` resolves an unknown mention from the friend cache. With
+							// nothing cached there is no name to show, and the id the message
+							// actually carries is the honest label, so keep it.
 							let cached = render
 								.source
 								.and_then(|s| s.state.friend(id).map(|u| u.name.as_str()));
 							crate::vencord_mods::resolve_unknown_mention(
 								id.0,
 								cached,
-								crate::timeline::valid_user().into(),
+								crate::vencord_mods::ModState::Enabled,
 							)
+						} else {
+							// Known or unknown, this is the label this client paints: the name
+							// when it knows one, the raw id when it does not.
+							crate::mentions::mention_label(id, render.users, render.source)
 						};
 						if crate::vencord_mods::should_show_mention_avatars(
 							crate::timeline::mention_avatars().into(),
@@ -5683,6 +5688,7 @@ mod tests {
 	}
 	#[test]
 	fn mention_highlights_include_unknown_users_in_both_themes() {
+		let _guard = crate::vencord_mods::FLAG_LOCK.lock().unwrap();
 		let ctx = egui::Context::default();
 		let users = vec![model::User {
 			id: Id(42),
@@ -5976,6 +5982,7 @@ mod tests {
 
 	#[test]
 	fn mention_avatars_and_valid_user_respect_enabled_and_disabled_states() {
+		let _guard = crate::vencord_mods::FLAG_LOCK.lock().unwrap();
 		crate::timeline::set_mention_avatars(false);
 		assert!(!crate::vencord_mods::should_show_mention_avatars(
 			crate::timeline::mention_avatars().into(),
@@ -5993,7 +6000,8 @@ mod tests {
 				Some("alice"),
 				crate::timeline::valid_user().into(),
 			),
-			"@unknown-user"
+			// Disabled keeps the label this client painted before the mod: the raw id.
+			"@42"
 		);
 		crate::timeline::set_valid_user(true);
 		assert_eq!(
@@ -6009,6 +6017,7 @@ mod tests {
 
 	#[test]
 	fn codeblock_language_and_gap_follow_the_preference() {
+		let _guard = crate::vencord_mods::FLAG_LOCK.lock().unwrap();
 		let block = CodeBlock {
 			language: Some(crate::highlight::Language::Rust),
 			tag: "rs".into(),

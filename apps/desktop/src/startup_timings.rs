@@ -94,8 +94,13 @@ impl StartupTimings {
 mod tests {
 	use super::*;
 
+	/// The run log's destination is a process global shared with the client-core tests in the
+	/// same binary, so these two tests (and those) must not run at the same time.
+	static RUNLOG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 	#[test]
 	fn startup_timings_report_once_and_respect_disabled_state() {
+		let _guard = RUNLOG_LOCK.lock().unwrap();
 		let directory =
 			std::env::temp_dir().join(format!("dsrp-startup-timings-{}", std::process::id()));
 		let _ = std::fs::remove_dir_all(&directory);
@@ -129,6 +134,7 @@ mod tests {
 
 	#[test]
 	fn first_frame_is_recorded_once_and_stops_growth() {
+		let _guard = RUNLOG_LOCK.lock().unwrap();
 		let directory =
 			std::env::temp_dir().join(format!("dsrp-startup-frame-{}", std::process::id()));
 		let _ = std::fs::remove_dir_all(&directory);

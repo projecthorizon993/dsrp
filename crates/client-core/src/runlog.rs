@@ -107,6 +107,11 @@ pub fn record(component: &str, message: &str) {
 mod tests {
 	use super::*;
 
+	/// `TARGET` and `JANITOR` are process globals, and cargo runs these tests on parallel
+	/// threads. Without this lock one test's `use_directory` redirects the other's
+	/// `record`, and each then fails to find its own file.
+	static LOG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 	fn log_directory(name: &str) -> PathBuf {
 		let directory =
 			std::env::temp_dir().join(format!("dsrp-runlog-{name}-{}", std::process::id()));
@@ -116,6 +121,7 @@ mod tests {
 
 	#[test]
 	fn console_janitor_keeps_noise_out_of_the_real_log() {
+		let _guard = LOG_LOCK.lock().unwrap();
 		let directory = log_directory("janitor");
 		use_directory(Some(directory.clone()));
 
@@ -146,6 +152,7 @@ mod tests {
 
 	#[test]
 	fn newlines_cannot_forge_extra_entries() {
+		let _guard = LOG_LOCK.lock().unwrap();
 		let directory = log_directory("newline");
 		use_directory(Some(directory.clone()));
 		set_console_janitor(false);
