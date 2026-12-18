@@ -10951,7 +10951,7 @@ mod tests {
 		crate::design::apply(&ctx);
 		// `painted` takes the state so each call borrows it only for that paint: the test changes the
 		// guild owner between rounds, and a closure holding `&mut state` would conflict with that.
-		let mut painted = |view: &mut TimelineView, state: &mut State| {
+		let painted = |view: &mut TimelineView, state: &mut State| {
 			let labels = paint_timeline(&ctx, view, state, 0);
 			labels.keys().any(|label| label.contains('♛'))
 		};

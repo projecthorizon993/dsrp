@@ -1411,9 +1411,11 @@ mod tests {
 					)
 				},
 			);
-			let shapes = output.shapes;
-			output.drop_without_applying_deltas();
-			shapes
+			// Clear the texture deltas instead of dropping them unapplied; egui panics inside epaint
+			// when a TexturesDelta is dropped with unapplied work.
+			let mut output = output;
+			output.textures_delta.clear();
+			output.shapes
 		};
 		// The button only exists with the mod on, so the disabled frame paints no such text.
 		let mut disabled = DownloadUi::default();
