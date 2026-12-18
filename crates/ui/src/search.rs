@@ -2693,9 +2693,10 @@ mod tests {
 			click(card, egui::PointerButton::Secondary),
 		)
 		.drop_without_applying_deltas();
+		// The popup paints on the frame after the click registers, so the menu's shapes are read
+		// from the settled frame rather than the one that opens it.
+		let _opening = frame(&mut view, &enabled_ctx, vec![]);
 		let menu = frame(&mut view, &enabled_ctx, vec![]);
-		// One more settle frame: the menu paints on the frame after the click registers.
-		let _settled = frame(&mut view, &enabled_ctx, vec![]);
 		let action = menu
 			.shapes
 			.iter()
