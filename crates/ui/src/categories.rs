@@ -2459,7 +2459,7 @@ mod tests {
 			position: 0,
 			name: "Synthetic".into(),
 			kind: 1,
-			recipients: vec![Id(42)],
+			recipients: vec![],
 			member_list_id: None,
 			tags: None,
 			message_count: None,

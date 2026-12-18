@@ -2660,7 +2660,7 @@ mod tests {
 		};
 		let disabled_ctx = context_for();
 		let first = frame(&mut view, &disabled_ctx, vec![]);
-		let card = corner(&first) + egui::vec2(6.0, 6.0);
+		let card = corner(&first).min + egui::vec2(6.0, 6.0);
 		first.drop_without_applying_deltas();
 		frame(
 			&mut view,

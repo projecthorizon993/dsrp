@@ -86,10 +86,6 @@ impl FolderUi {
 		self.key = Some(key);
 		true
 	}
-	#[allow(dead_code)]
-	fn toggle(&mut self, id: u64) {
-		self.toggle_with_single_open(id, false);
-	}
 	fn toggle_with_single_open(&mut self, id: u64, better_folders: bool) {
 		let was_open = self.expanded.contains(&id);
 		let mut expanded_vec: Vec<u64> = self.expanded.iter().copied().collect();

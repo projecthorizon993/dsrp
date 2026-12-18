@@ -2,7 +2,7 @@ use crate::design::LazyHover;
 use crate::markdown::{FormatCache, Formatted, discord_url};
 use client_core::State;
 use egui::RichText;
-use model::{Id, Message};
+use model::{Id, Message, permissions};
 use std::{
 	collections::{BTreeMap, BTreeSet},
 	hash::{DefaultHasher, Hash, Hasher},
@@ -1864,16 +1864,14 @@ impl TimelineView {
 		target
 	}
 
-	#[allow(dead_code)]
 	pub(super) fn log_message_edit(&mut self, id: Id, previous_content: &str) {
 		self.message_log
 			.log_edit(id.0, previous_content, self.message_logger.into());
 	}
 
-	#[allow(dead_code)]
 	pub(super) fn log_message_delete(&mut self, id: Id, content: &str) {
 		self.message_log
-			.log_delete(id.0, content, self.message_logger.into());
+			.log_delete(id.0, content, self.message_logger.into())
 	}
 
 	pub(super) fn max_super_reaction_limit(&self) -> usize {
@@ -11003,7 +11001,7 @@ mod tests {
 		state.channels[0].guild = Some(Id(10));
 		state.permissions.guilds.insert(
 			Id(10),
-			crate::model::permissions::Guild {
+			permissions::Guild {
 				id: Id(10),
 				owner: Some(owner),
 				roles: None,

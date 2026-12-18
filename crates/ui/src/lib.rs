@@ -4063,6 +4063,9 @@ impl MessagingUi {
                                     && let Some(command) = state.prepare_edit(*edit_channel, *message,
                                         if self.convert_emoticons { emoticons::convert(content) } else { content.clone() })
                                 {
+                                    // messageLogger keeps what the message said before this edit,
+                                    // which is the only trace left once the edit replaces it.
+                                    self.timeline.log_message_edit(*message, content.as_str());
                                     if let Command::Edit { content: submitted, .. } = &command {
                                         self.edit_sent = Some(SubmittedEdit {
                                             channel: *edit_channel,
@@ -5221,6 +5224,15 @@ impl MessagingUi {
 							&& let Some(command) = state.prepare_delete(channel, message)
 						{
 							commands.push(command);
+							// messageLogger keeps the message text before the delete, because
+							// the server has no copy to read afterwards.
+							if let Some(text) = state
+								.timeline
+								.get(message)
+								.map(|m| m.display_text().into_owned())
+							{
+								self.timeline.log_message_delete(message, &text);
+							}
 						}
 						if let Some(id) = self.timeline.remove_preserved.take() {
 							state.discard_preserved_deleted(id);
@@ -5771,6 +5783,15 @@ impl MessagingUi {
 			match confirm.show(&ctx) {
 				Some(dialog::Choice::Confirmed) => {
 					if let Some(command) = state.prepare_delete(channel, message) {
+						// messageLogger keeps the message text before the delete, because
+						// the server has no copy to read afterwards.
+						if let Some(text) = state
+							.timeline
+							.get(message)
+							.map(|m| m.display_text().into_owned())
+						{
+							self.timeline.log_message_delete(message, &text);
+						}
 						commands.push(command);
 					}
 					self.deleting = None;
