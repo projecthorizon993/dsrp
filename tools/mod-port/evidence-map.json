@@ -1764,18 +1764,18 @@
           "symbol": "record"
         },
         {
+          "file": "crates/client-core/src/runlog.rs",
+          "symbol": "set_console_janitor"
+        },
+        {
           "file": "apps/desktop/src/main.rs",
-          "symbol": "presence_snapshot"
+          "symbol": "logic"
         }
       ],
       "tests": [
         {
           "file": "crates/client-core/src/runlog.rs",
           "symbol": "console_janitor_keeps_noise_out_of_the_real_log"
-        },
-        {
-          "file": "apps/desktop/src/main.rs",
-          "symbol": "desktop_vencord_mods_respect_enabled_and_disabled_states"
         }
       ]
     },

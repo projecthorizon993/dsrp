@@ -2745,14 +2745,6 @@ impl Desktop {
 				custom_status = status_line;
 			}
 		}
-		// `consoleJanitor` keeps the noisy lines out of the run log. The log is the only trace a
-		// windowed app has of gateway chatter, so this is the sink that decides what a bug report
-		// can be matched against.
-		if let Some(line) = self.messaging.own_game.as_deref()
-			&& should_filter_console_line(line, self.messaging.console_janitor)
-		{
-			client_core::runlog::record("activity", line);
-		}
 		model::OwnPresence {
 			status,
 			custom_status,
@@ -6548,12 +6540,8 @@ fn apply_spotify_mods(
 		.unwrap_or_default()
 		.as_millis()
 		.min(u128::from(u64::MAX)) as u64;
-	let position_s = u32::try_from(
-		started_at
-			.map_or(0, |start| now_ms.saturating_sub(start) / 1000)
-			.min(u128::from(u32::MAX)),
-	)
-	.unwrap_or(u32::MAX);
+	let elapsed_s = started_at.map_or(0, |start| now_ms.saturating_sub(start) / 1000);
+	let position_s = u32::try_from(elapsed_s.min(u64::from(u32::MAX))).unwrap_or(u32::MAX);
 	let bar = format_spotify_bar(&details, position_s, 0, spotify_controls);
 	match bar {
 		Some(bar) => model::RichActivity {
@@ -6565,10 +6553,6 @@ fn apply_spotify_mods(
 			..activity
 		},
 	}
-}
-
-fn should_filter_console_line(line: &str, enabled: bool) -> bool {
-	ui::vencord_mods::should_suppress_log_line(line, enabled.into())
 }
 
 #[cfg(test)]
@@ -6633,9 +6617,6 @@ mod vencord_desktop_tests {
 		assert!(!spotify_listen_along_unrestricted(false));
 		assert!(spotify_listen_along_unrestricted(true));
 
-		assert!(!should_filter_console_line("[GatewaySocket] hello", false));
-		assert!(should_filter_console_line("[GatewaySocket] hello", true));
-
 		assert_eq!(
 			ui::vencord_mods::select_loading_quote(&["Custom"], 0, "Default", false.into()),
 			"Default"
@@ -6670,10 +6651,27 @@ mod vencord_desktop_tests {
 			Some("Artist"),
 			"disabled keeps the artist"
 		);
-		let on = apply_spotify_mods(card, "Track".into(), "Artist".into(), Some(0), true);
+		let on = {
+			// A track started 65 s ago reads 01:05, so the marker is the real elapsed position
+			// rather than a placeholder.
+			let now_ms = std::time::SystemTime::now()
+				.duration_since(std::time::UNIX_EPOCH)
+				.unwrap_or_default()
+				.as_millis() as u64;
+			apply_spotify_mods(
+				card,
+				"Track".into(),
+				"Artist".into(),
+				Some(now_ms.saturating_sub(65_000)),
+				true,
+			)
+		};
 		let shown = on.state.expect("the progress bar replaces the state line");
 		assert!(shown.starts_with("Track ("), "{shown}");
-		assert!(shown.contains(':'), "a mm:ss progress marker, got {shown}");
+		assert!(
+			shown.contains("01:05"),
+			"a mm:ss progress marker, got {shown}"
+		);
 	}
 
 	#[test]
