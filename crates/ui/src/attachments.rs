@@ -1428,8 +1428,10 @@ mod tests {
 		);
 		assert!(disabled.request.is_none());
 
-		let mut enabled = DownloadUi::default();
-		enabled.voice_download = true;
+		let mut enabled = DownloadUi {
+			voice_download: true,
+			..DownloadUi::default()
+		};
 		let offered = frame(&mut enabled, vec![]);
 		let button = offered
 			.iter()
