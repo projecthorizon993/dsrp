@@ -10949,38 +10949,43 @@ mod tests {
 		);
 		let ctx = egui::Context::default();
 		crate::design::apply(&ctx);
-		let mut painted = |view: &mut TimelineView| {
-			let labels = paint_timeline(&ctx, view, &mut state, 0);
+		// `painted` takes the state so each call borrows it only for that paint: the test changes the
+		// guild owner between rounds, and a closure holding `&mut state` would conflict with that.
+		let mut painted = |view: &mut TimelineView, state: &mut State| {
+			let labels = paint_timeline(&ctx, view, state, 0);
 			labels.keys().any(|label| label.contains('♛'))
 		};
 		let mut view = TimelineView::default();
 		for _ in 0..3 {
-			painted(&mut view);
-		}
-		assert!(!painted(&mut view), "disabled must not crown anyone");
-		view.force_owner_crown = true;
-		for _ in 0..3 {
-			painted(&mut view);
-		}
-		assert!(painted(&mut view), "the owner's row carries the crown");
-		// The crown marks the owner, not every message in a guild.
-		{
-			let mut guild = state.permissions.guilds.get_mut(&Id(10)).unwrap();
-			guild.owner = Some(Id(43));
-		}
-		for _ in 0..3 {
-			painted(&mut view);
-		}
-		assert!(painted(&mut view), "the new owner's row carries the crown");
-		{
-			let mut guild = state.permissions.guilds.get_mut(&Id(10)).unwrap();
-			guild.owner = None;
-		}
-		for _ in 0..3 {
-			painted(&mut view);
+			painted(&mut view, &mut state);
 		}
 		assert!(
-			!painted(&mut view),
+			!painted(&mut view, &mut state),
+			"disabled must not crown anyone"
+		);
+		view.force_owner_crown = true;
+		for _ in 0..3 {
+			painted(&mut view, &mut state);
+		}
+		assert!(
+			painted(&mut view, &mut state),
+			"the owner's row carries the crown"
+		);
+		// The crown marks the owner, not every message in a guild.
+		state.permissions.guilds.get_mut(&Id(10)).unwrap().owner = Some(Id(43));
+		for _ in 0..3 {
+			painted(&mut view, &mut state);
+		}
+		assert!(
+			painted(&mut view, &mut state),
+			"the new owner's row carries the crown"
+		);
+		state.permissions.guilds.get_mut(&Id(10)).unwrap().owner = None;
+		for _ in 0..3 {
+			painted(&mut view, &mut state);
+		}
+		assert!(
+			!painted(&mut view, &mut state),
 			"a guild with no known owner has no owner to crown"
 		);
 	}

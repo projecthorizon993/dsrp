@@ -1419,7 +1419,7 @@ mod tests {
 		let mut disabled = DownloadUi::default();
 		let painted = frame(&mut disabled, vec![]);
 		assert!(
-			!painted.shapes.iter().any(
+			!painted.iter().any(
 				|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == "Save voice")
 			),
 			"disabled voice download still offered a save button"
@@ -1430,8 +1430,6 @@ mod tests {
 		enabled.voice_download = true;
 		let offered = frame(&mut enabled, vec![]);
 		let button = offered
-			.shapes
-			.iter()
 			.find_map(|shape| match &shape.shape {
 				egui::Shape::Text(text) if text.galley.text() == "Save voice" => {
 					Some(text.pos + text.galley.rect.center().to_vec2())
