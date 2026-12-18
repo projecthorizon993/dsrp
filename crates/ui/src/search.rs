@@ -2639,33 +2639,37 @@ mod tests {
 				.max_by(|a, b| a.width().partial_cmp(&b.width()).unwrap())
 				.unwrap_or_else(|| panic!("the search result card did not paint its frame"))
 		};
-		let click = |pos: egui::Pos2, button: egui::PointerButton| {
+		// Press and release travel in separate frames, the way the other menu tests do it: egui
+		// records the press origin while processing events, so a release delivered in the same
+		// frame as its press can be missed.
+		let press = |pos: egui::Pos2, button: egui::PointerButton, pressed: bool| {
 			vec![
 				egui::Event::PointerMoved(pos),
 				egui::Event::PointerButton {
 					pos,
 					button,
-					pressed: true,
-					modifiers: egui::Modifiers::NONE,
-				},
-				egui::Event::PointerButton {
-					pos,
-					button,
-					pressed: false,
+					pressed,
 					modifiers: egui::Modifiers::NONE,
 				},
 			]
+		};
+		let click = |view: &mut SearchUi,
+		             ctx: &egui::Context,
+		             pos: egui::Pos2,
+		             button: egui::PointerButton| {
+			frame(view, ctx, press(pos, button, true)).drop_without_applying_deltas();
+			frame(view, ctx, press(pos, button, false)).drop_without_applying_deltas();
 		};
 		let disabled_ctx = context_for();
 		let first = frame(&mut view, &disabled_ctx, vec![]);
 		let card = corner(&first).min + egui::vec2(6.0, 6.0);
 		first.drop_without_applying_deltas();
-		frame(
+		click(
 			&mut view,
 			&disabled_ctx,
-			click(card, egui::PointerButton::Secondary),
-		)
-		.drop_without_applying_deltas();
+			card,
+			egui::PointerButton::Secondary,
+		);
 		let menu = frame(&mut view, &disabled_ctx, vec![]);
 		let label = crate::i18n::translate("timeline-message-actions-copy-message-id");
 		let menu_text: Vec<_> = menu
@@ -2687,13 +2691,12 @@ mod tests {
 		));
 		let enabled_ctx = context_for();
 		frame(&mut view, &enabled_ctx, vec![]).drop_without_applying_deltas();
-		frame(
+		click(
 			&mut view,
 			&enabled_ctx,
-			click(card, egui::PointerButton::Secondary),
-		)
-		.drop_without_applying_deltas();
-		// The popup paints on the frame after the click registers, so the menu's shapes are read
+			card,
+			egui::PointerButton::Secondary,
+		);
 		// from the settled frame rather than the one that opens it.
 		let _opening = frame(&mut view, &enabled_ctx, vec![]);
 		let menu = frame(&mut view, &enabled_ctx, vec![]);
@@ -2722,11 +2725,13 @@ mod tests {
 				)
 			});
 		menu.drop_without_applying_deltas();
-		let copied = frame(
+		click(
 			&mut view,
 			&enabled_ctx,
-			click(action, egui::PointerButton::Primary),
+			action,
+			egui::PointerButton::Primary,
 		);
+		let copied = frame(&mut view, &enabled_ctx, vec![]);
 		assert!(
 			copied
 				.platform_output
