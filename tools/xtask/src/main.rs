@@ -63,9 +63,12 @@ fn policy() -> Result<(), String> {
 		}
 	}
 	let main = std::fs::read_to_string("apps/desktop/src/main.rs").map_err(|e| e.to_string())?;
-	let compact = main.split_whitespace().collect::<String>();
-	if !compact.contains("persist_window:false")
-		|| !compact.contains("fnpersist_egui_memory(&self)->bool{false}")
+	let app_impl =
+		std::fs::read_to_string("apps/desktop/src/app_impl.rs").map_err(|e| e.to_string())?;
+	let main_compact = main.split_whitespace().collect::<String>();
+	let app_impl_compact = app_impl.split_whitespace().collect::<String>();
+	if !main_compact.contains("persist_window:false")
+		|| !app_impl_compact.contains("fnpersist_egui_memory(&self)->bool{false}")
 	{
 		return Err("Native persistence controls changed".into());
 	}
