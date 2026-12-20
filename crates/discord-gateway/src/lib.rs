@@ -2050,6 +2050,12 @@ fn notification_preferences(
 	}
 }
 
+#[cfg(debug_assertions)]
+pub use member_search::debug_check as debug_member_search_check;
+
+#[cfg(debug_assertions)]
+pub use voice::debug_voice_state_retry_check;
+
 #[cfg(test)]
 mod tests;
 
@@ -2732,9 +2738,3 @@ mod member_tests {
 		}
 	}
 }
-
-#[cfg(debug_assertions)]
-pub use member_search::debug_check as debug_member_search_check;
-
-#[cfg(debug_assertions)]
-pub use voice::debug_voice_state_retry_check;

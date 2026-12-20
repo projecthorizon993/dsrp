@@ -4561,9 +4561,6 @@ pub fn debug_unread_navigation_check(state: &mut State) {
 #[cfg(test)]
 #[path = "pending_tests.rs"]
 mod pending_tests;
-#[cfg(test)]
-mod tests;
-
 /// Offline check that the gesture uses its saved preset instead of recommendations.
 #[cfg(all(debug_assertions, feature = "demo"))]
 impl crate::MessagingUi {
@@ -4728,3 +4725,6 @@ impl crate::MessagingUi {
 		println!("Double-click uses the saved reaction independently of recommendations");
 	}
 }
+
+#[cfg(test)]
+mod tests;
