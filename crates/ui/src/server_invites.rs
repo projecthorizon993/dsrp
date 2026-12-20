@@ -9,6 +9,7 @@ use model::{
 
 #[derive(Default)]
 pub(super) struct InvitesUi {
+	pub(crate) pause_invites_forever: bool,
 	create: Option<InviteDialog>,
 	channel: Option<Id>,
 	creation_pending: bool,
@@ -19,6 +20,9 @@ pub(super) struct InvitesUi {
 }
 
 impl InvitesUi {
+	pub(crate) fn indefinite_pause_supported(&self) -> bool {
+		crate::vencord_mods::supports_indefinite_invite_pause(self.pause_invites_forever.into())
+	}
 	pub fn busy(&self) -> bool {
 		self.creation_pending
 	}
@@ -92,7 +96,7 @@ impl InvitesUi {
 				dialog.open();
 				self.create = Some(dialog);
 			}
-			if state.can_pause_guild_invites(guild)
+			if (state.can_pause_guild_invites(guild) || self.indefinite_pause_supported())
 				&& ui
 					.add_enabled_ui(writable, |ui| {
 						design::button(
@@ -795,5 +799,16 @@ mod tests {
 		);
 		assert!(view.revoke.is_none());
 		assert!(commands.is_empty());
+	}
+
+	#[test]
+	fn pause_invites_forever_enabled_vs_disabled() {
+		let mut ui = InvitesUi {
+			pause_invites_forever: false,
+			..Default::default()
+		};
+		assert!(!ui.indefinite_pause_supported());
+		ui.pause_invites_forever = true;
+		assert!(ui.indefinite_pause_supported());
 	}
 }

@@ -259,7 +259,30 @@ impl MessagingUi {
 								|| name.to_lowercase().contains(&query))
 					})
 					.collect();
-				rows.sort_unstable_by(|a, b| a.0.name.cmp(&b.0.name).then(a.0.id.cmp(&b.0.id)));
+				if self.sort_friend_requests && !self.friends.outgoing {
+					let mut entries: Vec<crate::vencord_mods::FriendRequestEntry> = rows
+						.iter()
+						.map(|(user, _, _)| crate::vencord_mods::FriendRequestEntry {
+							user_id: user.id.0,
+							username: user.name.clone(),
+							received_unix_ms: (user.id.0 >> 22) + 1_420_070_400_000,
+						})
+						.collect();
+					crate::vencord_mods::sort_friend_requests(
+						&mut entries,
+						self.sort_friend_requests.into(),
+					);
+					let order: std::collections::HashMap<u64, usize> = entries
+						.iter()
+						.enumerate()
+						.map(|(idx, e)| (e.user_id, idx))
+						.collect();
+					rows.sort_unstable_by_key(|(user, _, _)| {
+						order.get(&user.id.0).copied().unwrap_or(usize::MAX)
+					});
+				} else {
+					rows.sort_unstable_by(|a, b| a.0.name.cmp(&b.0.name).then(a.0.id.cmp(&b.0.id)));
+				}
 				if rows.is_empty() {
 					let title = if !state.friend_requests_known() {
 						language.text("friends-requests-unavailable")
@@ -511,19 +534,36 @@ impl MessagingUi {
 				let _ = search;
 				ui.add_space(20.0);
 				self.friends.sync_list(state);
+				let implicit_count = if self.friends.tab == Tab::All {
+					self.implicit_friend_ids_for_state(state).len()
+				} else {
+					0
+				};
 				section_label(
 					ui,
 					design::eyebrow(
 						ui,
-						format!(
-							"{} \u{2014} {}",
-							match self.friends.tab {
-								Tab::All => language.text("friends-all-heading"),
-								Tab::Restricted => language.text("friends-blocked-heading"),
-								_ => language.text("friends-online"),
-							},
-							self.friends.list.len()
-						),
+						if implicit_count > 0 {
+							format!(
+								"{} \u{2014} {} ({implicit_count} implicit)",
+								match self.friends.tab {
+									Tab::All => language.text("friends-all-heading"),
+									Tab::Restricted => language.text("friends-blocked-heading"),
+									_ => language.text("friends-online"),
+								},
+								self.friends.list.len()
+							)
+						} else {
+							format!(
+								"{} \u{2014} {}",
+								match self.friends.tab {
+									Tab::All => language.text("friends-all-heading"),
+									Tab::Restricted => language.text("friends-blocked-heading"),
+									_ => language.text("friends-online"),
+								},
+								self.friends.list.len()
+							)
+						},
 						colors.muted,
 					),
 				);
@@ -783,6 +823,27 @@ impl MessagingUi {
 		{
 			commands.push(command);
 		}
+	}
+	pub(crate) fn implicit_friend_ids_for_state(&self, state: &State) -> Vec<model::Id> {
+		let formal: std::collections::BTreeSet<u64> = state.friends().map(|u| u.id.0).collect();
+		let mut shared = Vec::new();
+		for channel in &state.channels {
+			for user in &channel.recipients {
+				if state.user.as_ref().is_none_or(|own| own.id != user.id)
+					&& !shared.contains(&user.id.0)
+				{
+					shared.push(user.id.0);
+				}
+			}
+		}
+		crate::vencord_mods::implicit_friend_ids(
+			&shared,
+			&formal,
+			self.implicit_relationships.into(),
+		)
+		.into_iter()
+		.map(model::Id)
+		.collect()
 	}
 }
 
@@ -1282,5 +1343,61 @@ mod tests {
 			assert_eq!(friends.list, restored);
 			check_cache(&mut friends, &state);
 		}
+	}
+
+	#[test]
+	fn sort_friend_requests_and_implicit_relationships_enabled_vs_disabled() {
+		let mut state = test_support::demo_state();
+		let mut ui = MessagingUi::default();
+
+		// sort_friend_requests enabled vs disabled
+		let mut entries = vec![
+			crate::vencord_mods::FriendRequestEntry {
+				user_id: 10,
+				username: "alice".to_owned(),
+				received_unix_ms: 100,
+			},
+			crate::vencord_mods::FriendRequestEntry {
+				user_id: 20,
+				username: "bob".to_owned(),
+				received_unix_ms: 500,
+			},
+		];
+		crate::vencord_mods::sort_friend_requests(&mut entries, false.into());
+		assert_eq!(entries[0].user_id, 10);
+		crate::vencord_mods::sort_friend_requests(&mut entries, true.into());
+		assert_eq!(entries[0].user_id, 20);
+
+		// implicit_relationships enabled vs disabled
+		let stranger = model::User {
+			kind: model::AccountKind::Human,
+			webhook: false,
+			id: model::Id(777_001),
+			name: "stranger".to_owned(),
+			avatar: None,
+			discriminator: 0,
+			primary_guild: None,
+		};
+		state.channels.push(model::Channel {
+			icon: None,
+			last_message: None,
+			id: model::Id(777_002),
+			guild: None,
+			parent_id: None,
+			position: 0,
+			name: "DM".to_owned(),
+			kind: 1,
+			recipients: vec![stranger.clone()],
+			member_list_id: None,
+			message_count: None,
+			tags: None,
+		});
+		ui.implicit_relationships = false;
+		assert!(ui.implicit_friend_ids_for_state(&state).is_empty());
+		ui.implicit_relationships = true;
+		assert!(
+			ui.implicit_friend_ids_for_state(&state)
+				.contains(&stranger.id)
+		);
 	}
 }

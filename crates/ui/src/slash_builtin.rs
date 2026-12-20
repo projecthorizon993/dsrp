@@ -261,9 +261,9 @@ impl crate::MessagingUi {
 					return true;
 				}
 				let original = state.drafts.insert(channel, content).expect("source draft");
-				let files = self.selected_files();
-				let names: Vec<_> = files.iter().map(|(name, _)| name.as_str()).collect();
-				if let Some(command) = state.prepare_send_with_attachments(&names) {
+				let names = self.prepare_send_names(channel);
+				let name_refs: Vec<_> = names.iter().map(String::as_str).collect();
+				if let Some(command) = state.prepare_send_with_attachments(&name_refs) {
 					self.stage_pending_upload(ctx, &command);
 					self.clear_draft(state, channel);
 					self.timeline.follow_latest(state);

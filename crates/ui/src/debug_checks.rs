@@ -181,6 +181,7 @@ pub fn debug_member_voice_status_check(mut state: State, mut private: State) {
 								&mut None,
 								&mut markdown::FormatCache::default(),
 								true,
+								false,
 								egui::pos2(50.0, 50.0),
 								&mut profiles::ProfileSession::default(),
 							);

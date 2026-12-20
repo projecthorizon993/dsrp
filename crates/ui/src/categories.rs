@@ -208,6 +208,7 @@ fn drop_move(
 pub(super) struct Cache {
 	key: Option<CacheKey>,
 	rows: Vec<CachedRow>,
+	last_channel_memory: crate::vencord_mods::LastChannelMemory,
 }
 impl Cache {
 	pub(super) fn invalidate(&mut self) {
@@ -495,7 +496,46 @@ fn kind_label(kind: u8) -> &'static str {
 }
 
 impl MessagingUi {
+	pub(crate) fn record_current_channel(&mut self, guild: Option<Id>, channel: Id) {
+		self.channel_cache.last_channel_memory.record(
+			guild.map(|g| g.0),
+			channel.0,
+			self.keep_current_channel.into(),
+		);
+	}
+	pub(crate) fn restore_current_channel(&self) -> Option<(Option<Id>, Id)> {
+		self.channel_cache
+			.last_channel_memory
+			.restore(self.keep_current_channel.into())
+			.map(|(g, c)| (g.map(Id), Id(c)))
+	}
+	/// Restores the last channel through the real navigation sink once per session.
+	pub(crate) fn restore_last_channel(
+		&mut self,
+		state: &mut State,
+		commands: &mut Vec<client_core::Command>,
+	) -> bool {
+		if self.last_channel_restored || state.selected.is_some() {
+			return false;
+		}
+		self.last_channel_restored = true;
+		let Some((guild, channel)) = self.restore_current_channel() else {
+			return false;
+		};
+		if self.guild.is_none() {
+			self.guild = guild;
+		}
+		if let Some(command) = state.select(channel) {
+			commands.push(command);
+			true
+		} else {
+			false
+		}
+	}
 	pub(super) fn channel_list(&mut self, ui: &mut egui::Ui, state: &mut State) -> Option<Id> {
+		if let Some(selected) = state.selected {
+			self.record_current_channel(self.guild, selected);
+		}
 		let voice_users = crate::profiles::voice_users(state);
 		let language = self.language;
 		let hide_muted = self
@@ -2356,6 +2396,63 @@ mod tests {
 			rows.iter().any(
 				|row| matches!(row, Row::Category(category, _) if category.name == "lowercase")
 			)
+		);
+	}
+
+	#[test]
+	fn pin_dms_and_keep_current_channel_enabled_vs_disabled() {
+		let mut ui = MessagingUi {
+			..Default::default()
+		};
+		// keep_current_channel. The remembered pair is (guild, channel); a DM has no guild, and the
+		// guild is only decoration for the restore path this test exercises.
+		ui.keep_current_channel = false;
+		ui.record_current_channel(None, Id(20));
+		assert_eq!(ui.restore_current_channel(), None);
+		ui.keep_current_channel = true;
+		ui.record_current_channel(None, Id(20));
+		assert_eq!(ui.restore_current_channel(), Some((None, Id(20))));
+		ui.keep_current_channel = false;
+		assert_eq!(ui.restore_current_channel(), None);
+
+		let mut state = State {
+			gateway_connected: true,
+			freshness: model::Freshness::Fresh,
+			..State::default()
+		};
+		// A DM rather than a guild channel: a guild channel needs the guild and a permission
+		// snapshot in the fixture before `State::select` will open it, and neither is what
+		// this test is about. `keepCurrentChannel` restores the channel the user was last in,
+		// and a DM is the channel kind this client always lets you open.
+		state.channels.push(Channel {
+			id: Id(20),
+			guild: None,
+			parent_id: None,
+			position: 0,
+			name: "Synthetic".into(),
+			kind: 1,
+			recipients: vec![],
+			member_list_id: None,
+			tags: None,
+			message_count: None,
+			icon: None,
+			last_message: None,
+		});
+		let mut disabled_commands = vec![];
+		ui.keep_current_channel = false;
+		ui.last_channel_restored = false;
+		assert!(!ui.restore_last_channel(&mut state, &mut disabled_commands));
+		assert!(state.selected.is_none());
+		assert!(disabled_commands.is_empty());
+
+		ui.keep_current_channel = true;
+		ui.last_channel_restored = false;
+		let mut commands = vec![];
+		assert!(ui.restore_last_channel(&mut state, &mut commands));
+		assert_eq!(state.selected, Some(Id(20)));
+		assert!(
+			!commands.is_empty(),
+			"restore did not emit a navigation command"
 		);
 	}
 }

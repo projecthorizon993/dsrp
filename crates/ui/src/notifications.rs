@@ -21,6 +21,8 @@ pub(super) struct RailCache {
 	guild_badges: Box<[(Id, (bool, u32))]>,
 	direct: Box<[Id]>,
 	voice_guilds: Box<[Id]>,
+	pub(super) dm_pings: crate::vencord_mods::OnePingPerDmTracker,
+	known_guilds: Option<std::collections::BTreeSet<u64>>,
 }
 impl RailCache {
 	fn sync(&mut self, state: &State) -> bool {
@@ -227,6 +229,54 @@ impl MessagingUi {
 	pub fn viewing_latest(&self, channel: Id) -> bool {
 		self.timeline.viewing_latest(channel)
 	}
+
+	/// Returns `true` if a DM alert should fire for `channel_id` under `one_ping_per_dm`.
+	#[must_use]
+	pub fn should_alert_dm(&mut self, channel_id: u64) -> bool {
+		self.rail_cache
+			.dm_pings
+			.should_alert(channel_id, self.one_ping_per_dm.into())
+	}
+
+	/// Resets the per-DM ping gate when `channel_id` is read.
+	pub fn mark_dm_read(&mut self, channel_id: u64) {
+		self.rail_cache.dm_pings.mark_read(channel_id);
+	}
+
+	/// Detects removed friend/group/guild IDs when `relationship_notifier` is enabled.
+	#[must_use]
+	pub fn detect_removed_relationships(
+		&self,
+		previous: &std::collections::BTreeSet<u64>,
+		current: &std::collections::BTreeSet<u64>,
+	) -> Vec<u64> {
+		crate::vencord_mods::detect_removed_ids(
+			previous,
+			current,
+			self.relationship_notifier.into(),
+		)
+	}
+
+	/// Updates the tracked guild snapshot and returns any removed guild IDs when enabled.
+	pub fn sync_relationship_notifier(&mut self, state: &State) -> Vec<u64> {
+		let current: std::collections::BTreeSet<u64> =
+			state.guilds.iter().map(|guild| guild.id.0).collect();
+		let removed = self
+			.rail_cache
+			.known_guilds
+			.as_ref()
+			.map(|previous| {
+				crate::vencord_mods::detect_removed_ids(
+					previous,
+					&current,
+					self.relationship_notifier.into(),
+				)
+			})
+			.unwrap_or_default();
+		self.rail_cache.known_guilds = Some(current);
+		removed
+	}
+
 	pub(super) fn notification_rail(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -236,6 +286,7 @@ impl MessagingUi {
 		let colors = design::palette(ui);
 		let mut selected = None;
 		self.rail_cache.sync(state);
+		let _ = self.sync_relationship_notifier(state);
 		egui::Panel::left("guilds")
 			.resizable(false)
 			.exact_size(RAIL_WIDTH)
@@ -281,7 +332,11 @@ impl MessagingUi {
 				);
 				rail_indicator(ui, response.id, rect, home, hovered, false);
 				let (friends, messages) = state.home_request_parts();
-				let requests = friends.saturating_add(messages);
+				let requests = u32::try_from(crate::vencord_mods::effective_pending_count(
+					friends.saturating_add(messages) as usize,
+					self.no_pending_count.into(),
+				))
+				.unwrap_or(u32::MAX);
 				rail_badge(
 					ui,
 					response.id,
@@ -289,7 +344,11 @@ impl MessagingUi {
 					requests,
 					design::window_palette(ui).base,
 				);
-				let label = home_request_label(friends, messages);
+				let label = if requests == 0 {
+					home_request_label(0, 0)
+				} else {
+					home_request_label(friends, messages)
+				};
 				response.widget_info(|| {
 					egui::WidgetInfo::selected(egui::Role::Button, true, home, label.clone())
 				});
@@ -540,6 +599,80 @@ mod tests {
 	}
 
 	#[test]
+	fn no_pending_count_changes_the_real_home_badge_and_accessible_label() {
+		fn home_badge_is_painted(output: &egui::FullOutput, count: &str) -> bool {
+			fn walk(shape: &egui::Shape, count: &str, found: &mut bool) {
+				match shape {
+					egui::Shape::Text(text) if text.galley.text() == count => {
+						let rect = text.galley.rect.translate(text.pos.to_vec2());
+						*found |=
+							rect.center().x <= RAIL_WIDTH && rect.center().y <= RAIL_TILE + 16.0;
+					}
+					egui::Shape::Vec(shapes) => {
+						for shape in shapes {
+							walk(shape, count, found);
+						}
+					}
+					_ => {}
+				}
+			}
+
+			let mut found = false;
+			for shape in &output.shapes {
+				walk(&shape.shape, count, &mut found);
+			}
+			found
+		}
+
+		for enabled in [false, true] {
+			let ctx = egui::Context::default();
+			ctx.enable_accesskit();
+			crate::design::apply(&ctx);
+			ctx.style_mut_of(ctx.theme(), |style| style.animation_time = 0.0);
+			let mut state = test_support::notification_demo_state();
+			assert_eq!(state.home_request_parts(), (2, 1));
+			let mut view = MessagingUi {
+				no_pending_count: enabled,
+				..Default::default()
+			};
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(800.0, 700.0),
+					)),
+					focused: true,
+					..Default::default()
+				},
+				|ui| view.notification_rail(ui, &mut state, &mut vec![]),
+			);
+			let home_label = output
+				.platform_output
+				.accesskit_update
+				.as_ref()
+				.expect("accessibility tree")
+				.nodes
+				.iter()
+				.filter_map(|(_, node)| node.label())
+				.find(|label| label.starts_with("Direct Messages"))
+				.expect("home button label")
+				.to_owned();
+			let painted = home_badge_is_painted(&output, "3");
+			output.drop_without_applying_deltas();
+			assert_eq!(
+				home_label,
+				if enabled {
+					"Direct Messages"
+				} else {
+					"Direct Messages · 2 friend requests · 1 message request"
+				},
+				"enabled={enabled}"
+			);
+			assert_eq!(painted, !enabled, "visual badge, enabled={enabled}");
+		}
+	}
+
+	#[test]
 	fn mark_all_servers_rail_tile_queues_one_bulk_acknowledgement() {
 		// The tile under the home button must offer the bulk action whenever a server
 		// holds unread messages, and clicking it must queue exactly one command.
@@ -741,5 +874,31 @@ mod tests {
 			assert!(cache.sync(&state));
 			assert_eq!(cache.direct.len(), 15);
 		}
+	}
+
+	#[test]
+	fn notification_vencord_mods_respect_enabled_and_disabled_states() {
+		let mut disabled = MessagingUi::default();
+		assert!(disabled.should_alert_dm(42));
+		assert!(disabled.should_alert_dm(42));
+		let prev: std::collections::BTreeSet<u64> = [1, 2, 3].into_iter().collect();
+		let curr: std::collections::BTreeSet<u64> = [1, 3].into_iter().collect();
+		assert!(
+			disabled
+				.detect_removed_relationships(&prev, &curr)
+				.is_empty()
+		);
+
+		let mut enabled = MessagingUi {
+			one_ping_per_dm: true,
+			relationship_notifier: true,
+			no_onboarding_delay: true,
+			..Default::default()
+		};
+		assert!(enabled.should_alert_dm(42));
+		assert!(!enabled.should_alert_dm(42));
+		enabled.mark_dm_read(42);
+		assert!(enabled.should_alert_dm(42));
+		assert_eq!(enabled.detect_removed_relationships(&prev, &curr), vec![2]);
 	}
 }

@@ -72,7 +72,7 @@ pub(super) struct Editor {
 	pub(super) admin: crate::server_admin::Admin,
 	stickers: crate::server_stickers::StickersUi,
 	roles: crate::server_roles::RolesUi,
-	invites: crate::server_invites::InvitesUi,
+	pub(super) invites: crate::server_invites::InvitesUi,
 	integrations: crate::server_integrations::IntegrationsUi,
 	audit_log: crate::server_audit_log::AuditLogUi,
 }

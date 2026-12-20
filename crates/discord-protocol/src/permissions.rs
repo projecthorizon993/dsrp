@@ -90,6 +90,8 @@ pub(crate) struct Role {
 	position: i32,
 	#[serde(default, deserialize_with = "null_default")]
 	hoist: bool,
+	#[serde(default)]
+	icon: Option<String>,
 }
 #[derive(Deserialize)]
 struct RoleColors {
@@ -132,6 +134,10 @@ impl Role {
 			tertiary_color: colors.tertiary,
 			position: self.position,
 			hoist: self.hoist,
+			icon: self
+				.icon
+				.filter(|hash| model::valid_avatar_hash(hash))
+				.map(|hash| hash.chars().take(128).collect()),
 		})
 	}
 }

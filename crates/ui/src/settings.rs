@@ -13,6 +13,8 @@ pub(super) struct Settings {
 	pub(super) notifications: crate::notification_settings::Navigation,
 	pub(super) messaging_permissions: crate::messaging_permissions::Navigation,
 	pub(super) games: crate::registered_games::Page,
+	pub(super) sessions: crate::vencord_mods::SessionTracker,
+	pub(super) startup_phases: Vec<(&'static str, u64)>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -422,13 +424,23 @@ impl MessagingUi {
 							))
 							.auto_shrink([false, false])
 							.show(ui, |ui| {
-								crate::dialog::page_fade(
-									ui,
-									egui::Id::unique((
-										"settings-content",
-										self.settings.page as u8,
-									)),
-								);
+								// Match page_fade's 1.5× animation_time duration. The floor keeps
+								// the disabled path recording page changes when that duration is zero.
+								let default_ms =
+									(ui.style().animation_time * 1500.0).ceil().max(1.0) as u64;
+								if crate::vencord_mods::settings_animation_ms(
+									default_ms,
+									self.better_settings.into(),
+								) > 0
+								{
+									crate::dialog::page_fade(
+										ui,
+										egui::Id::unique((
+											"settings-content",
+											self.settings.page as u8,
+										)),
+									);
+								}
 								let scroll_padding = if self.settings.page == Page::Profile {
 									8.0
 								} else {
@@ -501,6 +513,12 @@ impl MessagingUi {
 			});
 		if modal.should_close() {
 			self.settings.open = false;
+		}
+		if self.keybind_capture.is_none()
+			&& !self.ignore_f1_help()
+			&& ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F1))
+		{
+			self.settings.page = Page::General;
 		}
 		if self.keybind_capture.is_none()
 			&& ctx.input_mut(|input| {
@@ -676,6 +694,16 @@ impl MessagingUi {
 			.as_ref()
 			.map_or("Your account", |u| u.name.as_str())
 			.to_owned();
+		let session_label = state.user.as_ref().and_then(|user| {
+			let _ = self
+				.settings
+				.sessions
+				.register_session(user.id.0, self.better_sessions.into());
+			self.settings
+				.sessions
+				.label(user.id.0, self.better_sessions.into())
+				.map(str::to_owned)
+		});
 		egui::Frame::new()
 			.fill(colors.raised)
 			.stroke(egui::Stroke::new(1.0, colors.border))
@@ -726,6 +754,9 @@ impl MessagingUi {
 									.size(13.0)
 									.color(colors.muted),
 								);
+								if let Some(label) = session_label.as_deref() {
+									ui.label(RichText::new(label).size(12.0).color(colors.accent));
+								}
 							});
 						});
 						ui.add_space(16.0);
@@ -1017,6 +1048,17 @@ impl MessagingUi {
 						});
 					},
 				);
+				if let Some((surface, accent)) = self.effective_client_theme(
+					self.primary_color.unwrap_or(design::DEFAULT_PRIMARY_COLOR),
+				) {
+					design::hint(
+						ui,
+						&format!(
+							"ClientTheme active: surface #{:02x}{:02x}{:02x}, accent #{:02x}{:02x}{:02x}",
+							surface[0], surface[1], surface[2], accent[0], accent[1], accent[2]
+						),
+					);
+				}
 			},
 		);
 		design::group(
@@ -1415,6 +1457,16 @@ impl MessagingUi {
 						None => continue,
 					};
 					design::switch(ui, plugin.name, Some(description), label);
+					if plugin.id == "secretRingTone" {
+						design::switch(
+							ui,
+							"Only play the Snow Halation ringtone",
+							Some(
+								"When Secret Ring Tone is on, play the Snow Halation theme instead of the beat variant.",
+							),
+							&mut self.secret_ring_tone_only_snow,
+						);
+					}
 				}
 			});
 		}
@@ -2000,5 +2052,179 @@ mod keybind_tests {
 				assert!(view.settings.query.is_empty());
 			}
 		}
+	}
+
+	#[test]
+	fn better_settings_controls_rendered_page_fade_opacity() {
+		fn find_text_alpha(shape: &egui::Shape, label: &str, found: &mut Option<u8>) {
+			match shape {
+				egui::Shape::Text(text) if text.galley.text() == label => {
+					// Painter opacity is baked into the rendered glyph vertices.
+					let alpha = text
+						.galley
+						.rows
+						.iter()
+						.filter_map(|row| row.row.visuals.mesh.vertices.first())
+						.map(|vertex| vertex.color.a())
+						.max()
+						.unwrap_or_else(|| text.fallback_color.a());
+					*found = Some(alpha);
+				}
+				egui::Shape::Vec(shapes) => {
+					for shape in shapes {
+						find_text_alpha(shape, label, found);
+					}
+				}
+				_ => {}
+			}
+		}
+
+		fn render_account(
+			ctx: &egui::Context,
+			view: &mut MessagingUi,
+			state: &mut State,
+			time: f64,
+		) -> u8 {
+			let mut commands = vec![];
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(1120.0, 760.0),
+					)),
+					time: Some(time),
+					focused: true,
+					..Default::default()
+				},
+				|ui| view.show_settings(ui.ctx(), state, &mut commands),
+			);
+			let mut alpha = None;
+			for shape in &output.shapes {
+				find_text_alpha(&shape.shape, "Managed in Discord", &mut alpha);
+			}
+			output.drop_without_applying_deltas();
+			alpha.expect("account content is rendered")
+		}
+
+		for enabled in [false, true] {
+			let ctx = egui::Context::default();
+			ctx.style_mut_of(ctx.theme(), |style| style.animation_time = 0.2);
+			let mut state = test_support::demo_state();
+			let mut view = MessagingUi {
+				better_settings: enabled,
+				..Default::default()
+			};
+			view.preview_settings("general");
+			let mut commands = vec![];
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(1120.0, 760.0),
+					)),
+					time: Some(0.0),
+					focused: true,
+					..Default::default()
+				},
+				|ui| view.show_settings(ui.ctx(), &mut state, &mut commands),
+			)
+			.drop_without_applying_deltas();
+
+			view.settings.page = Page::Account;
+			let initial = render_account(&ctx, &mut view, &mut state, 1.0);
+			let settled = render_account(&ctx, &mut view, &mut state, 2.0);
+			assert_eq!(settled, 255, "settled content is fully opaque");
+			if enabled {
+				assert_eq!(initial, settled, "fade is skipped from the first frame");
+			} else {
+				assert!(
+					initial < settled,
+					"the existing fade still animates: initial={initial}, settled={settled}"
+				);
+			}
+		}
+	}
+
+	#[test]
+	fn settings_vencord_mods_respect_enabled_and_disabled_states() {
+		let mut disabled = MessagingUi::default();
+		assert!(!disabled.ignore_f1_help());
+		assert_eq!(disabled.effective_client_theme([120, 60, 180]), None);
+		assert!(!disabled.register_session(99));
+		disabled.set_session_label(99, "Desktop");
+		assert_eq!(disabled.session_label(99), None);
+		disabled.record_startup_phase("init", 42);
+		assert_eq!(disabled.startup_timings_summary(), None);
+
+		let mut enabled = MessagingUi {
+			no_f_one: true,
+			client_theme: true,
+			better_sessions: true,
+			startup_timings: true,
+			..Default::default()
+		};
+		assert!(enabled.ignore_f1_help());
+		assert_eq!(
+			enabled.effective_client_theme([120, 60, 180]),
+			Some(([20, 10, 30], [120, 60, 180]))
+		);
+		assert!(enabled.register_session(99));
+		enabled.set_session_label(99, "Desktop");
+		assert_eq!(enabled.session_label(99), Some("Desktop"));
+		enabled.record_startup_phase("init", 42);
+		assert_eq!(
+			enabled.startup_timings_summary().as_deref(),
+			Some("Startup total: 42 ms (1 phases)")
+		);
+	}
+}
+
+impl MessagingUi {
+	/// Whether the F1 help shortcut should be ignored under `no_f_one`.
+	#[must_use]
+	pub fn ignore_f1_help(&self) -> bool {
+		crate::vencord_mods::should_ignore_f1_help(self.no_f_one.into())
+	}
+
+	/// Computes `(surface_rgb, accent_rgb)` from `base_rgb` when `client_theme` is enabled.
+	#[must_use]
+	pub fn effective_client_theme(&self, base_rgb: [u8; 3]) -> Option<([u8; 3], [u8; 3])> {
+		crate::vencord_mods::client_theme_palette(base_rgb, self.client_theme.into())
+	}
+
+	/// Registers `session_id` under `better_sessions` and returns whether it is newly seen.
+	pub fn register_session(&mut self, session_id: u64) -> bool {
+		self.settings
+			.sessions
+			.register_session(session_id, self.better_sessions.into())
+	}
+
+	/// Assigns a custom session label for `session_id` when `better_sessions` is enabled.
+	pub fn set_session_label(&mut self, session_id: u64, label: &str) {
+		self.settings
+			.sessions
+			.set_label(session_id, label, self.better_sessions.into());
+	}
+
+	/// Returns the custom session label for `session_id` when `better_sessions` is enabled.
+	#[must_use]
+	pub fn session_label(&self, session_id: u64) -> Option<&str> {
+		self.settings
+			.sessions
+			.label(session_id, self.better_sessions.into())
+	}
+
+	/// Records a named startup phase duration in milliseconds.
+	pub fn record_startup_phase(&mut self, name: &'static str, ms: u64) {
+		self.settings.startup_phases.push((name, ms));
+	}
+
+	/// Summarizes recorded startup phases when `startup_timings` is enabled.
+	#[must_use]
+	pub fn startup_timings_summary(&self) -> Option<String> {
+		crate::vencord_mods::summarize_startup_timings(
+			&self.settings.startup_phases,
+			self.startup_timings.into(),
+		)
 	}
 }

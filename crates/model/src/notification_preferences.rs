@@ -44,6 +44,8 @@ pub enum Sound {
 	Message,
 	CurrentChannel,
 	IncomingRing,
+	SecretIncomingRing,
+	SecretIncomingRingSnow,
 	OutgoingRing,
 	Mute,
 	Unmute,
@@ -61,7 +63,9 @@ impl Device {
 			&& match sound {
 				Sound::Message => self.new_message,
 				Sound::CurrentChannel => self.current_channel,
-				Sound::IncomingRing => self.incoming_ring,
+				Sound::IncomingRing | Sound::SecretIncomingRing | Sound::SecretIncomingRingSnow => {
+					self.incoming_ring
+				}
 				Sound::OutgoingRing => self.outgoing_ring,
 				Sound::Mute => self.mute,
 				Sound::Unmute => self.unmute,
@@ -86,6 +90,8 @@ mod tests {
 		settings.outgoing_ring = false;
 		assert!(!settings.allows(Sound::OutgoingRing));
 		assert!(settings.allows(Sound::IncomingRing));
+		assert!(settings.allows(Sound::SecretIncomingRing));
+		assert!(settings.allows(Sound::SecretIncomingRingSnow));
 		settings.outgoing_ring = true;
 		assert!(settings.allows(Sound::Mute));
 		assert!(settings.allows(Sound::Unmute));

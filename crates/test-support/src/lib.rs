@@ -979,6 +979,7 @@ pub fn seed_access_marks(state: &mut State) {
 				color: 0,
 				secondary_color: None,
 				tertiary_color: None,
+				icon: None,
 				position: 1,
 				hoist: false,
 			});
@@ -1084,6 +1085,7 @@ pub fn chat_demo_state() -> State {
 				color: 0x68ada4,
 				secondary_color: None,
 				tertiary_color: None,
+				icon: None,
 				position: 1,
 				hoist: false,
 			},
@@ -1231,6 +1233,7 @@ pub fn permission_snapshot(state: &State) -> model::permissions::Snapshot {
 					color: 0,
 					secondary_color: None,
 					tertiary_color: None,
+					icon: None,
 					position: 0,
 					hoist: false,
 					id: guild.id,

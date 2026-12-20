@@ -20,8 +20,13 @@ from the source sample rate; no re-encoding, metadata stripping or trimming is a
 | `screen-share-on.mp3` | [stream_started](https://discord.com/assets/abe52a3c92953edb.mp3) | `b5cb29d5d5cc0e8e22fa014bac4a1c2d601f6890ae6db1c18d4b6310283a3271` |
 | `user-join.mp3` | [user_join](https://discord.com/assets/b135ff6c8e091b43.mp3) | `d30746caf3e4675ae0d822d51461a9ad24832afa1e20179c3c2fc7b50b911a26` |
 | `user-leave.mp3` | [user_leave](https://discord.com/assets/7b9a183742515fc2.mp3) | `9fd71c2d8112c82a7fb316602bb1645bc65f5edfa260110bbaae80090fbe9df0` |
+| `call-ringing-beat.mp3` | [call_ringing_beat](https://canary.discord.com/assets/3b3a2f5f29b9cb656efb.mp3) | `fddbb81ab3e28bdc3a3f75b67ba005a4a6836c7afea82fa635cf528355b306ae` |
+| `call-ringing-snow-halation.mp3` | [call_ringing_snow_halation](https://canary.discord.com/assets/99b1d8a6fe0b95e99827.mp3) | `599054c400bd679d4974c933fdd10c9e25837a671fbd46e17993f36bda6e915f` |
 
-The twelve files total 595,870 bytes; each distinct cue is bundled independently. No network fetch or user-file access occurs during playback.
+The twelve short cues total 595,870 bytes; each distinct cue is bundled independently. The two
+secret `secretRingTone` ringtone variants are larger exceptions: beat is about 22.7 s and Snow
+Halation is about 35.4 s, and playback bounds them to 40 s and 2 MiB. No network fetch or user-file
+access occurs during playback.
 Incoming and outgoing rings repeat every six and three seconds respectively,
 leaving enough time for each complete clip before its next playback.
 

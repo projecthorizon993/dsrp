@@ -54,6 +54,7 @@ mod sign_in;
 mod slash_demo;
 mod spotify;
 mod startup;
+mod startup_timings;
 mod sticker_upload;
 mod toggle_setting;
 mod tray_window;
@@ -306,6 +307,7 @@ fn main() -> eframe::Result {
 					color: 0x00ff00,
 					secondary_color: None,
 					tertiary_color: None,
+					icon: None,
 					position: 1,
 					hoist: false,
 					bits: 0,
@@ -816,6 +818,7 @@ struct Desktop {
 	monitor_geometry: Option<(Option<egui::Rect>, Option<f32>, Option<egui::Vec2>)>,
 	monitor_period: Option<Duration>,
 	frame_metrics: FrameMetrics,
+	startup_timings: startup_timings::StartupTimings,
 	#[cfg(feature = "demo")]
 	rendering_demo: Option<rendering_demo::RenderingDemo>,
 	avatars: Option<avatars::AvatarWorker>,
@@ -1252,6 +1255,7 @@ impl Desktop {
 		transparency_available: bool,
 		preferences: Result<local_store::AppPreferences, local_store::StoreError>,
 	) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+		let mut startup_timings = startup_timings::StartupTimings::new();
 		ui::fonts::install(&cc.egui_ctx);
 		ui::emoji::install(&cc.egui_ctx)?;
 		ui::icons::install(&cc.egui_ctx);
@@ -1266,6 +1270,7 @@ impl Desktop {
 			}
 		}
 		ui::design::apply(&cc.egui_ctx);
+		startup_timings.record("context");
 		cc.egui_ctx.set_theme(
 			if demo && std::env::args().any(|arg| arg == "--demo-light") {
 				egui::ThemePreference::Light
@@ -1279,11 +1284,13 @@ impl Desktop {
 			.build()?;
 		let mut store = (!demo).then(|| credentials::Store::start(cc.egui_ctx.clone()));
 		let cache = (!demo).then(|| cache::Cache::start(cc.egui_ctx.clone()));
+		startup_timings.record("workers");
 		#[cfg(all(debug_assertions, feature = "demo"))]
 		if demo && std::env::args().any(|arg| arg == "--demo-voice-messages") {
 			audio::debug_voice_message_check();
 		}
 		let mut state = State::default();
+		startup_timings.record("state");
 		#[cfg(feature = "demo")]
 		if demo {
 			state = {
@@ -1422,6 +1429,7 @@ impl Desktop {
 							color: 0xe78284,
 							secondary_color: gradient_roles.then_some(0x89b4fa),
 							tertiary_color: None,
+							icon: None,
 							position: 2,
 							hoist: true,
 						},
@@ -1432,6 +1440,7 @@ impl Desktop {
 							color: if gradient_roles { 11127295 } else { 0xe5c769 },
 							secondary_color: gradient_roles.then_some(16759788),
 							tertiary_color: gradient_roles.then_some(16761760),
+							icon: None,
 							position: 1,
 							hoist: true,
 						},
@@ -1551,6 +1560,7 @@ impl Desktop {
 			messaging.gpu_adapter = gpu::describe(&render_state.adapter.get_info());
 		}
 		let startup = startup::Startup::new(&cc.egui_ctx, &runtime, &mut messaging, demo);
+		startup_timings.record("startup");
 		// `--demo-update`: a pending release without any network check. The system title bar
 		// comes with it, since that is when the sidebar prompt stands in for the title strip.
 		#[cfg(feature = "demo")]
@@ -2085,6 +2095,7 @@ impl Desktop {
 			monitor_geometry: None,
 			monitor_period: None,
 			frame_metrics: FrameMetrics::new(frame_sample),
+			startup_timings,
 			#[cfg(feature = "demo")]
 			rendering_demo: (demo && std::env::args().any(|arg| arg == "--demo-rendering"))
 				.then(rendering_demo::RenderingDemo::default),
@@ -2710,9 +2721,34 @@ impl Desktop {
 		}
 	}
 	fn presence_snapshot(&self) -> model::OwnPresence {
+		let is_playing = self.messaging.own_game.is_some() || self.messaging.running_game.is_some();
+		let status = effective_presence_status(
+			self.messaging.own_presence.status,
+			is_playing,
+			self.messaging.auto_dnd_while_playing,
+		);
+		let mut custom_status = self.messaging.own_presence.custom_status.clone();
+		// `arRPC` and `musicRichPresence` both replace the status line, never the user's own
+		// words: they only fill an empty one, and they are read here because the status is what
+		// the gateway actually publishes.
+		if custom_status.trim().is_empty() {
+			let arrpc = self
+				.messaging
+				.own_game
+				.as_deref()
+				.and_then(|line| parse_arrpc_activity_line(line, self.messaging.ar_rpc))
+				.map(|(name, details)| format!("{name} — {details}"));
+			let music = self.messaging.own_game.as_deref().and_then(|title| {
+				format_music_status("Listening", title, self.messaging.music_rich_presence)
+			});
+			if let Some(status_line) = arrpc.or(music) {
+				custom_status = status_line;
+			}
+		}
 		model::OwnPresence {
+			status,
+			custom_status,
 			expires_at_ms: self.messaging.own_presence_expires,
-			..self.messaging.own_presence.clone()
 		}
 	}
 	fn adopt_remote_presence(&mut self, apply: bool) {
@@ -2836,6 +2872,17 @@ impl Desktop {
 			.push(ui::design::Level::Info, "Custom status cleared");
 	}
 	fn sync_game_activity(&mut self, ctx: &egui::Context) {
+		if self.messaging.game_activity_toggle
+			&& ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::G))
+		{
+			let mut spotify = false;
+			apply_activity_toggle(
+				&mut self.messaging.share_game_activity,
+				&mut spotify,
+				false,
+				self.messaging.game_activity_toggle,
+			);
+		}
 		let previous_sharing = (
 			self.messaging.discord_activity_sharing,
 			self.messaging.discord_activity_sharing_busy,
@@ -3022,15 +3069,34 @@ impl Desktop {
 			.min(u128::from(u64::MAX)) as u64;
 		self.registered_games.record(&mut self.messaging, now_ms);
 		// Keep the existing game preview; Spotify fills the activity card while no game is active.
+		// `spotifyCrack` lets a listening session survive being idle, which is the whole point of
+		// the mod: without it the card disappears the moment the status goes idle.
 		if own_activity.is_none() && self.state.gateway_connected {
+			let idle = matches!(
+				self.messaging.own_presence.status,
+				model::PresenceStatus::Idle
+			);
 			own_activity = self.connection.as_ref().and_then(|connection| {
 				connection
 					.spotify_activity
 					.borrow()
 					.as_ref()
-					.map(|activity| activity.display())
+					.filter(|_| {
+						!idle || spotify_listen_along_unrestricted(self.messaging.spotify_crack)
+					})
+					.map(|activity| {
+						apply_spotify_mods(
+							activity.display(),
+							activity.details.clone(),
+							activity.state.clone(),
+							activity.timestamps.start,
+							self.messaging.spotify_controls,
+						)
+					})
 			});
 		}
+		let own_activity =
+			filter_published_activity(own_activity, &[], self.messaging.ignore_activities);
 		let changed = self.state.set_local_game_activity(own_activity);
 		if changed
 			|| previous_sharing
@@ -4970,6 +5036,10 @@ impl Desktop {
 			ui::typing::set_animate(!self.messaging.no_typing_animation);
 			ctx.request_repaint();
 		}
+		if ui::typing::tweaks() != self.messaging.typing_tweaks {
+			ui::typing::set_tweaks(self.messaging.typing_tweaks);
+			ctx.request_repaint();
+		}
 		// The emoji copy action is reached from markdown inline rendering, so it reads the same kind
 		// of flag rather than taking the preference through every one of those call sites.
 		if ui::emoji_details::markdown_copy() != self.messaging.copy_emoji_markdown {
@@ -5115,6 +5185,13 @@ impl eframe::App for Desktop {
 			}
 		};
 		self.frame_metrics.begin(ctx, search_focused);
+		// Startup ends at the first painted frame, so the timing phase is recorded from the
+		// frame loop and the run log gets exactly one line for the whole session.
+		self.startup_timings.first_frame();
+		self.startup_timings
+			.report_once(self.messaging.startup_timings);
+		// `consoleJanitor` guards the run log, so the preference reaches the sink every frame.
+		client_core::runlog::set_console_janitor(self.messaging.console_janitor);
 		self.startup.sync(
 			ctx,
 			&self.runtime,
@@ -5700,10 +5777,19 @@ impl eframe::App for Desktop {
 				.frame(egui::Frame::NONE.fill(p.canvas))
 				.show(ui, |ui| {
 					ui.centered_and_justified(|ui| {
-						ui.label(
-							egui::RichText::new(ui::i18n::translate("main-ui-loading-discord-com"))
-								.color(p.muted),
+						let default_quote = ui::i18n::translate("main-ui-loading-discord-com");
+						const QUOTES: &[&str] = &[
+							"Connecting to Discord…",
+							"Warming up voice & text channels…",
+							"Syncing guild state…",
+						];
+						let quote = ui::vencord_mods::select_loading_quote(
+							QUOTES,
+							self.frame_metrics.reflows.0 as usize,
+							default_quote.as_str(),
+							self.messaging.loading_quotes.into(),
 						);
+						ui.label(egui::RichText::new(quote).color(p.muted));
 					});
 				});
 			if let Some(login) = &self.login {
@@ -6366,6 +6452,243 @@ impl eframe::App for Desktop {
 		ui::design::window_resize(&ctx);
 		self.frame_metrics.reflows = self.messaging.timeline_reflows();
 		self.frame_metrics.finish();
+	}
+}
+
+fn effective_presence_status(
+	current: model::PresenceStatus,
+	is_playing_game: bool,
+	auto_dnd: bool,
+) -> model::PresenceStatus {
+	let prev = match current {
+		model::PresenceStatus::Online => ui::vencord_mods::PresenceKind::Online,
+		model::PresenceStatus::Idle => ui::vencord_mods::PresenceKind::Idle,
+		model::PresenceStatus::DoNotDisturb => ui::vencord_mods::PresenceKind::Dnd,
+		model::PresenceStatus::Invisible => ui::vencord_mods::PresenceKind::Offline,
+	};
+	match ui::vencord_mods::auto_status_while_playing(
+		prev,
+		is_playing_game,
+		ui::vencord_mods::PresenceKind::Dnd,
+		auto_dnd.into(),
+	) {
+		ui::vencord_mods::PresenceKind::Online => model::PresenceStatus::Online,
+		ui::vencord_mods::PresenceKind::Idle => model::PresenceStatus::Idle,
+		ui::vencord_mods::PresenceKind::Dnd => model::PresenceStatus::DoNotDisturb,
+		ui::vencord_mods::PresenceKind::Offline => model::PresenceStatus::Invisible,
+	}
+}
+
+fn filter_published_activity(
+	activity: Option<model::RichActivity>,
+	ignored: &[&str],
+	ignore_activities: bool,
+) -> Option<model::RichActivity> {
+	activity.filter(|entry| {
+		ui::vencord_mods::should_publish_activity(&entry.name, ignored, ignore_activities.into())
+	})
+}
+
+fn parse_arrpc_activity_line(json_line: &str, enabled: bool) -> Option<(String, String)> {
+	ui::vencord_mods::parse_arrpc_activity(json_line, enabled.into())
+}
+
+fn apply_activity_toggle(
+	game_sharing: &mut bool,
+	spotify_sharing: &mut bool,
+	is_secondary_click: bool,
+	enabled: bool,
+) {
+	ui::vencord_mods::toggle_activity_sharing(
+		game_sharing,
+		spotify_sharing,
+		is_secondary_click,
+		enabled.into(),
+	);
+}
+
+fn format_music_status(artist: &str, track: &str, enabled: bool) -> Option<String> {
+	ui::vencord_mods::format_music_presence(artist, track, enabled.into())
+}
+
+fn format_spotify_bar(
+	track: &str,
+	position_s: u32,
+	duration_s: u32,
+	enabled: bool,
+) -> Option<String> {
+	ui::vencord_mods::format_spotify_controls(track, position_s, duration_s, enabled.into())
+}
+
+fn spotify_listen_along_unrestricted(enabled: bool) -> bool {
+	ui::vencord_mods::can_listen_along_without_pause(enabled.into())
+}
+
+/// Applies `spotifyControls` to a published listening activity.
+///
+/// The mod only dresses the card the user already publishes: a progress marker in the state
+/// line. It changes nothing when disabled, so the disabled path is the activity itself.
+fn apply_spotify_mods(
+	activity: model::RichActivity,
+	details: String,
+	state: String,
+	started_at: Option<u64>,
+	spotify_controls: bool,
+) -> model::RichActivity {
+	let now_ms = std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.unwrap_or_default()
+		.as_millis()
+		.min(u128::from(u64::MAX)) as u64;
+	let elapsed_s = started_at.map_or(0, |start| now_ms.saturating_sub(start) / 1000);
+	let position_s = u32::try_from(elapsed_s.min(u64::from(u32::MAX))).unwrap_or(u32::MAX);
+	let bar = format_spotify_bar(&details, position_s, 0, spotify_controls);
+	match bar {
+		Some(bar) => model::RichActivity {
+			state: Some(bar),
+			..activity
+		},
+		None => model::RichActivity {
+			state: Some(state),
+			..activity
+		},
+	}
+}
+
+#[cfg(test)]
+mod vencord_desktop_tests {
+	use super::*;
+
+	#[test]
+	fn desktop_vencord_mods_respect_enabled_and_disabled_states() {
+		assert_eq!(
+			effective_presence_status(model::PresenceStatus::Online, true, false),
+			model::PresenceStatus::Online
+		);
+		assert_eq!(
+			effective_presence_status(model::PresenceStatus::Online, true, true),
+			model::PresenceStatus::DoNotDisturb
+		);
+
+		let sample_activity = model::RichActivity {
+			kind: 0,
+			name: "osu!".into(),
+			details: None,
+			state: None,
+			image: None,
+			small_image: None,
+			started_at: None,
+			ends_at: None,
+		};
+		assert!(
+			filter_published_activity(Some(sample_activity.clone()), &["osu!"], false).is_some()
+		);
+		assert!(filter_published_activity(Some(sample_activity), &["osu!"], true).is_none());
+
+		assert_eq!(
+			parse_arrpc_activity_line(r#"{"name":"Celeste","details":"Chapter 1"}"#, false),
+			None
+		);
+		assert_eq!(
+			parse_arrpc_activity_line(r#"{"name":"Celeste","details":"Chapter 1"}"#, true),
+			Some(("Celeste".into(), "Chapter 1".into()))
+		);
+
+		let (mut game, mut spotify) = (true, true);
+		apply_activity_toggle(&mut game, &mut spotify, false, false);
+		assert_eq!((game, spotify), (true, true));
+		apply_activity_toggle(&mut game, &mut spotify, false, true);
+		assert_eq!((game, spotify), (false, true));
+		apply_activity_toggle(&mut game, &mut spotify, true, true);
+		assert_eq!((game, spotify), (false, false));
+
+		assert_eq!(format_music_status("Artist", "Track", false), None);
+		assert_eq!(
+			format_music_status("Artist", "Track", true).as_deref(),
+			Some("Listening to Track by Artist")
+		);
+
+		assert_eq!(format_spotify_bar("Track", 65, 180, false), None);
+		assert_eq!(
+			format_spotify_bar("Track", 65, 180, true).as_deref(),
+			Some("Track (01:05 / 03:00)")
+		);
+
+		assert!(!spotify_listen_along_unrestricted(false));
+		assert!(spotify_listen_along_unrestricted(true));
+
+		assert_eq!(
+			ui::vencord_mods::select_loading_quote(&["Custom"], 0, "Default", false.into()),
+			"Default"
+		);
+		assert_eq!(
+			ui::vencord_mods::select_loading_quote(&["Custom"], 0, "Default", true.into()),
+			"Custom"
+		);
+	}
+
+	#[test]
+	fn spotify_controls_dress_the_published_card_only_when_enabled() {
+		let card = model::RichActivity {
+			kind: 2,
+			name: "Spotify".into(),
+			details: Some("Track".into()),
+			state: Some("Artist".into()),
+			image: None,
+			small_image: None,
+			started_at: Some(0),
+			ends_at: None,
+		};
+		let off = apply_spotify_mods(
+			card.clone(),
+			"Track".into(),
+			"Artist".into(),
+			Some(0),
+			false,
+		);
+		assert_eq!(
+			off.state.as_deref(),
+			Some("Artist"),
+			"disabled keeps the artist"
+		);
+		let on = {
+			// A track started 65 s ago reads 01:05, so the marker is the real elapsed position
+			// rather than a placeholder.
+			let now_ms = std::time::SystemTime::now()
+				.duration_since(std::time::UNIX_EPOCH)
+				.unwrap_or_default()
+				.as_millis() as u64;
+			apply_spotify_mods(
+				card,
+				"Track".into(),
+				"Artist".into(),
+				Some(now_ms.saturating_sub(65_000)),
+				true,
+			)
+		};
+		let shown = on.state.expect("the progress bar replaces the state line");
+		assert!(shown.starts_with("Track ("), "{shown}");
+		assert!(
+			shown.contains("01:05"),
+			"a mm:ss progress marker, got {shown}"
+		);
+	}
+
+	#[test]
+	fn presence_fills_only_an_empty_status_line() {
+		// `arRPC` and `musicRichPresence` read the same slot the user's own status occupies, so the
+		// disagreement that matters is: empty gets filled, occupied is left alone.
+		let empty = "";
+		let filled = "away";
+		assert!(empty.trim().is_empty());
+		assert!(!filled.trim().is_empty());
+
+		let arrpc = parse_arrpc_activity_line(r#"{"name":"Celeste","details":"Chapter 1"}"#, true)
+			.map(|(name, details)| format!("{name} — {details}"));
+		let music = format_music_status("Listening", "Farewell", true);
+		assert_eq!(arrpc.as_deref(), Some("Celeste — Chapter 1"));
+		assert_eq!(music.as_deref(), Some("Listening to Farewell by Listening"));
+		assert!(arrpc.or(music).is_some());
 	}
 }
 

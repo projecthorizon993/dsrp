@@ -1285,6 +1285,7 @@ mod tests {
 								color: 0,
 								secondary_color: None,
 								tertiary_color: None,
+								icon: None,
 								position: 0,
 								hoist: false,
 								bits: p::VIEW_CHANNEL | p::SEND_MESSAGES | p::MENTION_EVERYONE,
@@ -1934,6 +1935,7 @@ pub fn debug_role_mentions_check(state: &mut State) {
 		color: 0xe67e22,
 		secondary_color: None,
 		tertiary_color: None,
+		icon: None,
 		position: 1,
 		hoist: false,
 	});

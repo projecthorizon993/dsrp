@@ -236,6 +236,7 @@ fn main() {
 				color: 0xE91E63,
 				secondary_color: None,
 				tertiary_color: None,
+				icon: None,
 				position: 1,
 				hoist: false,
 				bits: 0,

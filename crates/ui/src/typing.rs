@@ -47,8 +47,8 @@ fn name(state: &State, channel: Id, user: Id) -> Option<&str> {
 		})
 }
 
-/// Text runs for the indicator; `true` marks a typist name rendered in the strong weight.
-fn segments(state: &State, channel: Id, now: Instant) -> Option<Vec<(String, bool)>> {
+/// Text runs for the indicator; `Some(user_id)` marks a typist name rendered in the strong weight.
+fn segments(state: &State, channel: Id, now: Instant) -> Option<Vec<(String, Option<Id>)>> {
 	if state.selected != Some(channel) {
 		return None;
 	}
@@ -65,7 +65,7 @@ fn segments(state: &State, channel: Id, now: Instant) -> Option<Vec<(String, boo
 				.map(|c| if c.is_control() { ' ' } else { c })
 				.collect();
 			if !name.trim().is_empty() {
-				names.push(name);
+				names.push((user, name));
 			}
 		}
 	}
@@ -84,29 +84,46 @@ fn segments(state: &State, channel: Id, now: Instant) -> Option<Vec<(String, boo
 			} else {
 				format!("{count} people are typing…")
 			},
-			false,
+			None,
 		)]);
 	}
 	let others = count - names.len();
-	let mut out: Vec<(String, bool)> = Vec::with_capacity(names.len() * 2 + 2);
+	let mut out: Vec<(String, Option<Id>)> = Vec::with_capacity(names.len() * 2 + 2);
 	let last_index = names.len() - 1 + usize::from(others > 0);
-	for (index, name) in names.into_iter().enumerate() {
+	for (index, (user, name)) in names.into_iter().enumerate() {
 		if index > 0 {
 			out.push((
 				if index == last_index { " and " } else { ", " }.into(),
-				false,
+				None,
 			));
 		}
-		out.push((name, true));
+		out.push((name, Some(user)));
 	}
 	if others > 0 {
 		out.push((
 			format!(" and {others} other{}", if others == 1 { "" } else { "s" }),
-			false,
+			None,
 		));
 	}
-	out.push((verb.into(), false));
+	out.push((verb.into(), None));
 	Some(out)
+}
+
+fn typist_color(
+	state: &State,
+	channel: Id,
+	user: Id,
+	background: egui::Color32,
+	fallback: egui::Color32,
+) -> egui::Color32 {
+	if !tweaks() {
+		return fallback;
+	}
+	state
+		.forum_author_color(channel, user, false, &[])
+		.map_or(fallback, |rgb| {
+			crate::design::role_name_color(rgb, background, fallback)
+		})
 }
 
 #[cfg(test)]
@@ -128,6 +145,7 @@ const DOT_PERIOD: f64 = 1.2;
 /// painted from deep inside timeline rendering, and threading a preference down to one cosine is not
 /// worth the churn. Set once per frame alongside the other preference syncs.
 static ANIMATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+static TWEAKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether the typing indicator is allowed to animate.
 pub fn animate() -> bool {
@@ -137,6 +155,16 @@ pub fn animate() -> bool {
 /// Applies [`animate`]. Called once per frame alongside the other preference syncs.
 pub fn set_animate(animate: bool) {
 	ANIMATE.store(animate, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether `typingTweaks` (role-colored typist names) is enabled.
+pub fn tweaks() -> bool {
+	TWEAKS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Applies [`tweaks`]. Called once per frame alongside the other preference syncs.
+pub fn set_tweaks(tweaks: bool) {
+	TWEAKS.store(tweaks, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Whether the indicator has anything to say for this conversation right now.
@@ -193,23 +221,24 @@ pub(super) fn overlay(
 	job.wrap.max_rows = 1;
 	job.wrap.break_anywhere = true;
 	let strong = crate::design::semibold_family(ui.ctx());
-	for (text, is_name) in &segments {
+	for (text, user) in &segments {
 		job.append(
 			text,
 			0.0,
 			egui::TextFormat {
 				font_id: egui::FontId::new(
 					TEXT_SIZE,
-					if *is_name {
+					if user.is_some() {
 						strong.clone()
 					} else {
 						egui::FontFamily::Proportional
 					},
 				),
-				color: if *is_name {
-					colors.text_strong
-				} else {
-					colors.muted
+				color: match user {
+					Some(user_id) => {
+						typist_color(state, channel, *user_id, colors.chat, colors.text_strong)
+					}
+					None => colors.muted,
 				},
 				..Default::default()
 			},
@@ -436,5 +465,28 @@ mod tests {
 			assert!(messaging.draft_changes.is_empty());
 			output.drop_without_applying_deltas();
 		}
+	}
+
+	#[test]
+	fn typing_tweaks_flag_toggles_role_coloring_gate() {
+		let _guard = crate::vencord_mods::FLAG_LOCK.lock().unwrap();
+		let prev = tweaks();
+		set_tweaks(false);
+		assert!(!tweaks());
+		set_tweaks(true);
+		assert!(tweaks());
+		set_tweaks(prev);
+	}
+
+	#[test]
+	fn no_typing_animation_flag_reaches_the_dots() {
+		let _guard = crate::vencord_mods::FLAG_LOCK.lock().unwrap();
+		// `noTypingAnimation` inverts into the animate flag, so the two have to move together.
+		let prev = animate();
+		set_animate(true);
+		assert!(animate());
+		set_animate(false);
+		assert!(!animate());
+		set_animate(prev);
 	}
 }

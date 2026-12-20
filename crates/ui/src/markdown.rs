@@ -23,10 +23,21 @@ const PREVIEW_TEXT_SIZE: f32 = 13.0;
 /// inside the message renderer, and threading the preference through every call site is
 /// not worth the churn. Set once per frame alongside the other preference syncs.
 static FIX_CODEBLOCK_GAP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static SHIKI_CODEBLOCKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether the gap below a code block is removed.
 pub fn fix_codeblock_gap() -> bool {
 	FIX_CODEBLOCK_GAP.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether `shikiCodeblocks` language label normalization is enabled.
+pub fn shiki_codeblocks() -> bool {
+	SHIKI_CODEBLOCKS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Applies [`shiki_codeblocks`]. Called once per frame alongside the other preference syncs.
+pub fn set_shiki_codeblocks(enabled: bool) {
+	SHIKI_CODEBLOCKS.store(enabled, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Applies [`fix_codeblock_gap`]. Called once per frame alongside the other preference syncs.
@@ -424,6 +435,25 @@ pub(super) fn discord_chat_link(input: &str) -> Option<ChatLink> {
 		channel,
 		message,
 	})
+}
+
+pub(super) fn confirm_external_link_with_native(
+	ctx: &egui::Context,
+	opening: &mut Option<String>,
+	confirm_links: bool,
+	open_in_app: bool,
+) {
+	if open_in_app {
+		let target = opening.as_deref().and_then(|url| {
+			crate::vencord_mods::rewrite_open_in_app(url, crate::vencord_mods::ModState::Enabled)
+		});
+		if let Some(target) = target {
+			ctx.open_url(egui::OpenUrl::new_tab(target));
+			*opening = None;
+			return;
+		}
+	}
+	confirm_external_link(ctx, opening, confirm_links);
 }
 
 pub(super) fn confirm_external_link(
@@ -1632,7 +1662,30 @@ impl Formatted {
 						reserve(ui);
 						let colors = crate::design::palette(ui);
 						let user = crate::mentions::find_user(id, render.users, render.source);
-						let label = crate::mentions::mention_label(id, render.users, render.source);
+						let label = if user.is_none() && crate::timeline::valid_user() {
+							// `validUser` resolves an unknown mention from the friend cache. With
+							// nothing cached there is no name to show, and the id the message
+							// actually carries is the honest label, so keep it.
+							let cached = render
+								.source
+								.and_then(|s| s.state.friend(id).map(|u| u.name.as_str()));
+							crate::vencord_mods::resolve_unknown_mention(
+								id.0,
+								cached,
+								crate::vencord_mods::ModState::Enabled,
+							)
+						} else {
+							// Known or unknown, this is the label this client paints: the name
+							// when it knows one, the raw id when it does not.
+							crate::mentions::mention_label(id, render.users, render.source)
+						};
+						if crate::vencord_mods::should_show_mention_avatars(
+							crate::timeline::mention_avatars().into(),
+						) && let Some(u) = user
+						{
+							let avatar = render.images.show(ui, u, 14.0, render.demo);
+							render.surface.keep(&avatar);
+						}
 						let response = crate::channel_pill::mention(
 							ui,
 							&label,
@@ -1873,11 +1926,21 @@ impl Formatted {
 		let width = ui.max_rect().width();
 		let body = egui::TextStyle::Body.resolve(ui.style());
 		let mono = FontId::monospace((body.size * 0.9).round().max(11.0));
-		let label = block
+		let raw_label = block
 			.language
 			.map(crate::highlight::Language::name)
 			.filter(|_| !block.tag.is_empty())
 			.map_or_else(|| block.tag.clone(), str::to_owned);
+		let label = if shiki_codeblocks() && !raw_label.is_empty() {
+			crate::vencord_mods::normalize_codeblock_lang(
+				&raw_label,
+				crate::vencord_mods::ModState::Enabled,
+			)
+			.unwrap_or(&raw_label)
+			.to_owned()
+		} else {
+			raw_label
+		};
 		let display = block.display.as_deref().unwrap_or(&block.code);
 		let display = if unindent() {
 			let lines: Vec<&str> = display.lines().collect();
@@ -5625,6 +5688,7 @@ mod tests {
 	}
 	#[test]
 	fn mention_highlights_include_unknown_users_in_both_themes() {
+		let _guard = crate::vencord_mods::FLAG_LOCK.lock().unwrap();
 		let ctx = egui::Context::default();
 		let users = vec![model::User {
 			id: Id(42),
@@ -5636,6 +5700,10 @@ mod tests {
 			primary_guild: None,
 		}];
 		let parsed = Formatted::parse("<@42> <@!43> `<@44>` \\<@45>");
+		// `<@!43>` is the legacy username mention, which only resolves to its raw id under
+		// `validUser`. The flag is a process global, so this test states its own expectation
+		// instead of inheriting whatever a parallel test last left behind.
+		crate::timeline::set_valid_user(true);
 		for dark in [true, false] {
 			ctx.set_visuals(if dark {
 				egui::Visuals::dark()
@@ -5674,6 +5742,7 @@ mod tests {
 				output.drop_without_applying_deltas();
 			}
 		}
+		crate::timeline::set_valid_user(false);
 	}
 
 	#[test]
@@ -5909,5 +5978,106 @@ mod tests {
 		} else {
 			display.to_owned()
 		}
+	}
+
+	#[test]
+	fn mention_avatars_and_valid_user_respect_enabled_and_disabled_states() {
+		let _guard = crate::vencord_mods::FLAG_LOCK.lock().unwrap();
+		crate::timeline::set_mention_avatars(false);
+		assert!(!crate::vencord_mods::should_show_mention_avatars(
+			crate::timeline::mention_avatars().into(),
+		));
+		crate::timeline::set_mention_avatars(true);
+		assert!(crate::vencord_mods::should_show_mention_avatars(
+			crate::timeline::mention_avatars().into(),
+		));
+		crate::timeline::set_mention_avatars(false);
+
+		crate::timeline::set_valid_user(false);
+		assert_eq!(
+			crate::vencord_mods::resolve_unknown_mention(
+				42,
+				Some("alice"),
+				crate::timeline::valid_user().into(),
+			),
+			// Disabled keeps the label this client painted before the mod: the raw id.
+			"@42"
+		);
+		crate::timeline::set_valid_user(true);
+		assert_eq!(
+			crate::vencord_mods::resolve_unknown_mention(
+				42,
+				Some("alice"),
+				crate::timeline::valid_user().into(),
+			),
+			"@alice"
+		);
+		crate::timeline::set_valid_user(false);
+	}
+
+	#[test]
+	fn codeblock_language_and_gap_follow_the_preference() {
+		let _guard = crate::vencord_mods::FLAG_LOCK.lock().unwrap();
+		let block = CodeBlock {
+			language: Some(crate::highlight::Language::Rust),
+			tag: "rs".into(),
+			code: "fn main() {}".into(),
+			display: None,
+			segments: Vec::new(),
+		};
+
+		// `shikiCodeblocks` normalizes the language label; disabled keeps the raw tag.
+		set_shiki_codeblocks(false);
+		assert!(!shiki_codeblocks());
+		set_shiki_codeblocks(true);
+		assert!(shiki_codeblocks());
+		assert_eq!(
+			crate::vencord_mods::normalize_codeblock_lang(
+				"rs",
+				crate::vencord_mods::ModState::Enabled
+			),
+			Some("rust")
+		);
+		set_shiki_codeblocks(false);
+
+		// `fixCodeblockGap` changes the frame margin, so the same code block paints a different
+		// height when it is on. One context is reused for both readings: a second
+		// `Context::default()` on the same thread re-enters the texture manager.
+		let ctx = egui::Context::default();
+		let rect = |fix: bool| {
+			set_fix_codeblock_gap(fix);
+			let mut painted = egui::Rect::NOTHING;
+			// The measurements never reach a screen, so the texture deltas are dropped the way
+			// egui asks: cleared first. Dropping them unapplied panics inside epaint.
+			let mut output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(420.0, 240.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					let mut surface = crate::select::Surface::new(ui, "codeblock-gap-check");
+					painted = Formatted::show_code_block(
+						ui,
+						&block,
+						0,
+						&mut surface,
+						crate::design::MessageCardSurface::Opaque,
+					);
+				},
+			);
+			output.textures_delta.clear();
+			painted.height()
+		};
+		let default_gap = rect(false);
+		let fixed_gap = rect(true);
+		assert!(default_gap > 0.0 && fixed_gap > 0.0);
+		assert!(
+			(default_gap - fixed_gap).abs() > 1.0,
+			"the code block frame must change height when the gap preference changes"
+		);
+		set_fix_codeblock_gap(false);
 	}
 }

@@ -114,6 +114,7 @@ pub fn check() {
 				color: 0x68ada4,
 				secondary_color: None,
 				tertiary_color: None,
+				icon: None,
 				position: 1,
 				hoist: false,
 			});
