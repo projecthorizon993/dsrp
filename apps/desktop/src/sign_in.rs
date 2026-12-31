@@ -38,8 +38,7 @@ impl Desktop {
 				"main-restoring-checking-your-saved-login",
 			));
 		}
-		self.connection
-			.is_some()
+		(self.connection.is_some() || self.deferred_connect.is_some())
 			.then(|| ui::i18n::translate("main-restoring-connecting-to-discord"))
 	}
 	/// Restore screen for returning accounts: no sign-in controls, just the stage,
@@ -158,6 +157,7 @@ impl Desktop {
 								if let Some(store) = &mut self.store {
 									store.cancel_load();
 								}
+								self.deferred_connect = None;
 								self.connection = None;
 								self.pending_save = None;
 								self.pending_account_save = None;
@@ -361,6 +361,8 @@ impl Desktop {
 				}
 				let label = if waiting {
 					"Waiting for Discord…"
+				} else if self.state.auth == AuthState::Expired {
+					"Sign in again with Discord"
 				} else if returning {
 					"Use another account"
 				} else {
@@ -379,6 +381,7 @@ impl Desktop {
 					if let Some(store) = &mut self.store {
 						store.cancel_load();
 					}
+					self.switching = None;
 					self.credential_status = "Sign in through Discord; saved-login lookup stopped";
 					let wake = ctx.clone();
 					match platform::LoginView::open(self.window.clone(), move || {

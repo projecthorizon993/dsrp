@@ -438,6 +438,14 @@ impl DiscordApi {
 			*next = (*next).max(Instant::now() + safe_delay(reset.or(retry_header))?);
 		}
 		if status == StatusCode::UNAUTHORIZED {
+			// Distinguish a real rejection from cancellation after a gateway stop.
+			// Never log the URL, request headers or response body here.
+			let stage = match path {
+				"/users/@me" => "HTTP 401 during account verification",
+				"/gateway" => "HTTP 401 during gateway discovery",
+				_ => "HTTP 401 during authenticated request",
+			};
+			client_core::runlog::record("rest", stage);
 			self.stop();
 			return Err(Failure::Expired);
 		}
