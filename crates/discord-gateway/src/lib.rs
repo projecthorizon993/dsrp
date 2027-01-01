@@ -1289,10 +1289,11 @@ async fn run_recoverable(
 		let handshake = if let (Some(session), Some(sequence)) = (&state.session, state.sequence) {
 			serde_json::json!({"op":6,"d":{"token":secret.expose(),"session_id":session.as_str(),"seq":sequence}})
 		} else {
-			// Normal-user Identify with the same browser fingerprint as REST; a mismatched or
+			// Normal-user Identify with the same desktop fingerprint as REST; a mismatched or
 			// custom identity is what gets the account quarantined as spam.
 			let properties: serde_json::Value =
-				serde_json::from_str(&client_core::fingerprint::properties()).unwrap_or_default();
+				serde_json::from_str(&client_core::fingerprint::identify_properties())
+					.unwrap_or_default();
 			serde_json::json!({"op":2,"d":{"token":secret.expose(),"compress":false,"properties":properties,"presence":outgoing_activity.identify_presence()}})
 		};
 		let encoded = Zeroizing::new(handshake.to_string());
