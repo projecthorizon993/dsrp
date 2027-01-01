@@ -3,6 +3,7 @@
   "runtime": "org.gnome.Platform",
   "runtime-version": "49",
   "sdk": "org.gnome.Sdk",
+  "sdk-extensions": ["org.freedesktop.Sdk.Extension.llvm20"],
   "command": "dsrp",
   "rename-icon": "dsrp",
   "finish-args": [
@@ -25,8 +26,8 @@
       "name": "dsrp",
       "buildsystem": "simple",
       "build-options": {
-        "append-path": "/run/build/dsrp/flatpak-rust/bin",
-        "env": {"CARGO_NET_OFFLINE": "true", "CARGO_HOME": "/run/build/dsrp/flatpak-cargo-home"}
+        "append-path": "/run/build/dsrp/flatpak-rust/bin:/usr/lib/sdk/llvm20/bin",
+        "env": {"CARGO_NET_OFFLINE": "true", "CARGO_HOME": "/run/build/dsrp/flatpak-cargo-home", "LIBCLANG_PATH": "/usr/lib/sdk/llvm20/lib"}
       },
       "build-commands": [
         "test \"$(rustc --version | cut -d ' ' -f 2)\" = 1.98.1",
