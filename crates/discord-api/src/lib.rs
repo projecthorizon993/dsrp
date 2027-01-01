@@ -15,6 +15,7 @@ mod onboarding;
 mod profile_edit;
 #[cfg(debug_assertions)]
 pub use profile_edit::debug_profile_board_request_check;
+pub mod page_relay;
 pub mod proxy;
 #[cfg(test)]
 mod proxy_tests;
@@ -162,7 +163,7 @@ fn invite_captcha(bytes: &[u8]) -> Option<client_core::captcha::Challenge> {
 }
 /// Headers Discord's desktop client sends on every REST call; without them a normal-user
 /// session is classified as automated and quarantined (spam flag, attachment limits).
-fn fingerprint_headers() -> Result<wreq::header::HeaderMap, Failure> {
+pub(crate) fn fingerprint_headers() -> Result<wreq::header::HeaderMap, Failure> {
 	let mut headers = wreq::header::HeaderMap::new();
 	headers.insert(
 		"x-super-properties",
@@ -203,7 +204,7 @@ fn fingerprint_headers() -> Result<wreq::header::HeaderMap, Failure> {
 	);
 	Ok(headers)
 }
-fn cookie_jar() -> Arc<wreq::cookie::Jar> {
+pub(crate) fn cookie_jar() -> Arc<wreq::cookie::Jar> {
 	static JAR: std::sync::OnceLock<Arc<wreq::cookie::Jar>> = std::sync::OnceLock::new();
 	JAR.get_or_init(|| Arc::new(wreq::cookie::Jar::default()))
 		.clone()
