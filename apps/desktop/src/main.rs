@@ -32,6 +32,7 @@ mod game_activity;
 mod gpu;
 mod group_icon;
 mod interaction_uploads;
+mod login_recovery;
 mod notification_runtime;
 mod notification_sounds;
 #[cfg(feature = "demo")]
@@ -2174,6 +2175,11 @@ impl Desktop {
 	}
 	fn connect(&mut self, secret: SessionSecret, save: bool, ctx: &egui::Context) {
 		if self.presence_load_pending {
+			self.login = None;
+			if let Some(store) = &mut self.store {
+				store.cancel_load();
+			}
+			self.state.auth = AuthState::Authenticating;
 			self.deferred_connect = Some((secret, save));
 			self.credential_status = "Connecting to Discord…";
 			return;
@@ -2284,6 +2290,7 @@ impl Desktop {
 		self.pending_account_save = None;
 		let old_account = self.state.user.as_ref().filter(|_| !was_demo).map(|u| u.id);
 		self.switching = None;
+		self.deferred_connect = None;
 		self.roster_pending = false;
 		self.state.logout();
 		if intent.forgets()
@@ -4855,7 +4862,9 @@ impl Desktop {
 				{
 					self.messaging.channel_preferences_reload = true;
 				}
-				if let Some(store) = &self.store {
+				if terminal.is_none()
+					&& let Some(store) = &self.store
+				{
 					// The active entry restores on launch; the per-account entry backs the switcher.
 					let mut queued = true;
 					// A token the owner just supplied replaces whatever was stored before.
@@ -4931,6 +4940,16 @@ impl Desktop {
 			self.queue_cache(operation);
 		}
 		if let Some(failure) = terminal {
+			let forget_active = login_recovery::forget_active(
+				failure == Failure::Expired,
+				self.pending_save.is_some(),
+			);
+			self.credential_status = if failure == Failure::Expired {
+				"Discord rejected this session. Sign in again through Discord."
+			} else {
+				""
+			};
+			client_core::runlog::record("session", failure.label());
 			for (setting, scope) in [
 				("SEREIN_MEMBER_DIAGNOSTICS", "members"),
 				("SEREIN_GATEWAY_DIAGNOSTICS", "gateway"),
@@ -4964,9 +4983,7 @@ impl Desktop {
 					pending.delivery = Delivery::Ambiguous;
 				}
 			}
-			if failure == Failure::Expired
-				&& let Some(store) = &self.store
-			{
+			if forget_active && let Some(store) = &self.store {
 				let _ = store.send.try_send((
 					self.state.generation,
 					credentials::Request::NONE,

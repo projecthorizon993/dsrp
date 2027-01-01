@@ -160,7 +160,7 @@ fn invite_captcha(bytes: &[u8]) -> Option<client_core::captcha::Challenge> {
 		c.should_serve_invisible,
 	)
 }
-/// Headers Discord's web client sends on every REST call; without them a normal-user
+/// Headers Discord's desktop client sends on every REST call; without them a normal-user
 /// session is classified as automated and quarantined (spam flag, attachment limits).
 fn fingerprint_headers() -> Result<reqwest::header::HeaderMap, Failure> {
 	let mut headers = reqwest::header::HeaderMap::new();
@@ -171,13 +171,24 @@ fn fingerprint_headers() -> Result<reqwest::header::HeaderMap, Failure> {
 	);
 	headers.insert(
 		"x-discord-locale",
-		HeaderValue::from_static(client_core::fingerprint::LOCALE),
+		HeaderValue::from_static(client_core::fingerprint::discord_locale()),
 	);
-	headers.insert("x-discord-timezone", HeaderValue::from_static("UTC"));
+	headers.insert(
+		"x-discord-timezone",
+		HeaderValue::from_static(client_core::fingerprint::timezone()),
+	);
 	headers.insert(
 		reqwest::header::ACCEPT_LANGUAGE,
-		HeaderValue::from_static("en-US,en;q=0.9"),
+		HeaderValue::from_static(client_core::fingerprint::accept_language()),
 	);
+	if let Some(hints) = client_core::fingerprint::client_hints() {
+		for (name, value) in hints {
+			headers.insert(
+				name,
+				HeaderValue::from_str(&value).map_err(|_| Failure::Network)?,
+			);
+		}
+	}
 	headers.insert(
 		reqwest::header::ORIGIN,
 		HeaderValue::from_static("https://discord.com"),
@@ -438,6 +449,14 @@ impl DiscordApi {
 			*next = (*next).max(Instant::now() + safe_delay(reset.or(retry_header))?);
 		}
 		if status == StatusCode::UNAUTHORIZED {
+			// Distinguish a real rejection from cancellation after a gateway stop.
+			// Never log the URL, request headers or response body here.
+			let stage = match path {
+				"/users/@me" => "HTTP 401 during account verification",
+				"/gateway" => "HTTP 401 during gateway discovery",
+				_ => "HTTP 401 during authenticated request",
+			};
+			client_core::runlog::record("rest", stage);
 			self.stop();
 			return Err(Failure::Expired);
 		}
