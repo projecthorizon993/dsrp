@@ -185,7 +185,7 @@ async fn transfer(
 			}
 		},
 	);
-	let mut response = client
+	let response = client
 		.post(endpoint)
 		.header(
 			wreq::header::CONTENT_TYPE,

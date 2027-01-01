@@ -477,7 +477,7 @@ impl DiscordApi {
 					.body(body),
 			};
 		}
-		let mut response = request.send().await.map_err(|_| {
+		let response = request.send().await.map_err(|_| {
 			if write {
 				Failure::Ambiguous
 			} else {

@@ -91,7 +91,7 @@ pub(crate) async fn download(
 	if Instant::now() < *cooldown {
 		return Err("Game application lookup is rate limited. Try again later.");
 	}
-	let mut response = client
+	let response = client
 		.get(url)
 		.timeout(Duration::from_secs(10))
 		.send()

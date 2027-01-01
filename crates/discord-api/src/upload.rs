@@ -503,7 +503,7 @@ impl DiscordApi {
 				Ok(Some((bytes, (file, sent))))
 			}
 		});
-		let mut response = client
+		let response = client
 			.put(url.as_str())
 			.header(wreq::header::CONTENT_TYPE, content_type(source.filename()))
 			.header(wreq::header::CONTENT_LENGTH, total)

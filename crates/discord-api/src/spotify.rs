@@ -114,7 +114,7 @@ impl Playback {
 		));
 		let mut authorization = HeaderValue::from_str(&bearer).map_err(|_| Failure::Protocol)?;
 		authorization.set_sensitive(true);
-		let mut response = self
+		let response = self
 			.client
 			.get("https://api.spotify.com/v1/me/player")
 			.header(AUTHORIZATION, authorization)
