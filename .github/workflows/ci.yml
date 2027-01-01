@@ -59,6 +59,13 @@ jobs:
         with:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Disable BoringSSL ASM on Windows ARM64 (CMake/VS 2026 workaround)
+        if: matrix.os == 'windows-11-arm'
+        shell: pwsh
+        run: |
+          $tc = Join-Path $env:RUNNER_TEMP "btls-arm64-noasm.cmake"
+          Set-Content -Path $tc -Value 'set(OPENSSL_NO_ASM ON CACHE BOOL "" FORCE)' -Encoding ascii
+          "CMAKE_TOOLCHAIN_FILE=$tc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Format, lint, test, and production build check
         run: cargo xtask check
       - parallel:
