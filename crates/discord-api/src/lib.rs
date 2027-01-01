@@ -203,6 +203,11 @@ fn fingerprint_headers() -> Result<wreq::header::HeaderMap, Failure> {
 	);
 	Ok(headers)
 }
+fn cookie_jar() -> Arc<wreq::cookie::Jar> {
+	static JAR: std::sync::OnceLock<Arc<wreq::cookie::Jar>> = std::sync::OnceLock::new();
+	JAR.get_or_init(|| Arc::new(wreq::cookie::Jar::default()))
+		.clone()
+}
 /// Reads the current web build from Discord's `/app` page once per process, before the
 /// identity is first sent, so it does not report a build that Discord has since replaced.
 #[cfg(not(test))]
@@ -211,6 +216,7 @@ async fn read_build_number() {
 	READ.get_or_init(|| async {
 		let fetch = async {
 			let response = client_core::fingerprint::client_builder()
+				.cookie_provider(cookie_jar())
 				.redirect(wreq::redirect::Policy::none())
 				.retry(wreq::retry::Policy::never())
 				.timeout(Duration::from_secs(5))
@@ -250,6 +256,7 @@ async fn read_build_number() {
 fn api_client(route: &proxy::ApiProxy) -> Result<Client, Failure> {
 	let builder = Client::builder()
 		.emulation(client_core::fingerprint::emulation())
+		.cookie_provider(cookie_jar())
 		.redirect(wreq::redirect::Policy::none())
 		// Keep writes single-attempt, including attachment slot allocation.
 		.retry(wreq::retry::Policy::never())
@@ -436,6 +443,7 @@ impl DiscordApi {
 		#[cfg(test)]
 		let base = &self.base;
 		let write = method != Method::GET;
+		let method_name = method.as_str().to_owned();
 		#[cfg(not(test))]
 		read_build_number().await;
 		let mut request = self
@@ -505,14 +513,33 @@ impl DiscordApi {
 			*next = (*next).max(Instant::now() + safe_delay(reset.or(retry_header))?);
 		}
 		if status == StatusCode::UNAUTHORIZED {
-			// Distinguish a real rejection from cancellation after a gateway stop.
-			// Never log the URL, request headers or response body here.
-			let stage = match path {
-				"/users/@me" => "HTTP 401 during account verification",
-				"/gateway" => "HTTP 401 during gateway discovery",
-				_ => "HTTP 401 during authenticated request",
-			};
-			client_core::runlog::record("rest", stage);
+			// Read a bounded error body so we can log the exact route and Discord error code
+			// (never log credentials, headers or full response body) and avoid misclassifying
+			// MFA challenges (60003) as an expired session.
+			let mut body = std::pin::pin!(response.bytes_stream());
+			let mut err_bytes = zeroize::Zeroizing::new(Vec::new());
+			while let Ok(Some(Ok(chunk))) = tokio::time::timeout(
+				Duration::from_secs(2),
+				futures_util::StreamExt::next(&mut body),
+			)
+			.await
+			{
+				if err_bytes.len() + chunk.len() > 16 * 1024 {
+					break;
+				}
+				err_bytes.extend_from_slice(&chunk);
+			}
+			let code = decode::<ErrorBody>(&err_bytes).ok().and_then(|e| e.code);
+			client_core::runlog::record(
+				"rest",
+				&format!(
+					"HTTP 401 on {method_name} {path}{}",
+					code.map_or(String::new(), |c| format!(" code={c}"))
+				),
+			);
+			if code == Some(60003) {
+				return Err(Failure::Challenged);
+			}
 			self.stop();
 			return Err(Failure::Expired);
 		}
