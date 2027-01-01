@@ -64,7 +64,7 @@ pub async fn upload(
 		.https_only(true)
 		.no_proxy()
 		.redirect(wreq::redirect::Policy::none())
-		.retry(wreq::retry::never())
+		.retry(wreq::retry::Policy::never())
 		.no_gzip()
 		.connect_timeout(Duration::from_secs(10))
 		.read_timeout(Duration::from_secs(30))
@@ -221,7 +221,12 @@ async fn transfer(
 		return Err(Error::ResponseLimit);
 	}
 	let mut bytes = Vec::new();
-	while let Some(chunk) = response.chunk().await.map_err(|_| Error::Interrupted)? {
+	let mut body = std::pin::pin!(response.bytes_stream());
+	while let Some(chunk) = futures_util::StreamExt::next(&mut body)
+		.await
+		.transpose()
+		.map_err(|_| Error::Interrupted)?
+	{
 		if chunk.len() > RESPONSE_BYTES - bytes.len() {
 			return Err(Error::ResponseLimit);
 		}
@@ -348,7 +353,7 @@ mod tests {
 		let client = wreq::Client::builder()
 			.no_proxy()
 			.redirect(wreq::redirect::Policy::none())
-			.retry(wreq::retry::never())
+			.retry(wreq::retry::Policy::never())
 			.build()
 			.unwrap();
 		let rejected = Error::Rejected;

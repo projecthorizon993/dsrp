@@ -504,7 +504,7 @@ impl DiscordApi {
 			}
 		});
 		let mut response = client
-			.put(url)
+			.put(url.as_str())
 			.header(wreq::header::CONTENT_TYPE, content_type(source.filename()))
 			.header(wreq::header::CONTENT_LENGTH, total)
 			.body(wreq::Body::wrap_stream(stream))
@@ -532,7 +532,12 @@ impl DiscordApi {
 			return Err(Failure::ProtocolAt("Upload response exceeded its limit"));
 		}
 		let mut received = 0;
-		while let Some(chunk) = response.chunk().await.map_err(|_| Failure::Network)? {
+		let mut body = std::pin::pin!(response.bytes_stream());
+		while let Some(chunk) = futures_util::StreamExt::next(&mut body)
+			.await
+			.transpose()
+			.map_err(|_| Failure::Network)?
+		{
 			received += chunk.len();
 			if received > MAX_RESPONSE {
 				return Err(Failure::ProtocolAt("Upload response exceeded its limit"));

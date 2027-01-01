@@ -35,7 +35,7 @@ impl Playback {
 				.https_only(true)
 				.no_proxy()
 				.redirect(wreq::redirect::Policy::none())
-				.retry(wreq::retry::never())
+				.retry(wreq::retry::Policy::never())
 				.timeout(Duration::from_secs(10))
 				.connect_timeout(Duration::from_secs(5))
 				.build()
@@ -158,7 +158,12 @@ impl Playback {
 			return Err(Failure::Capacity);
 		}
 		let mut bytes = Vec::new();
-		while let Some(chunk) = response.chunk().await.map_err(|_| Failure::Network)? {
+		let mut body = std::pin::pin!(response.bytes_stream());
+		while let Some(chunk) = futures_util::StreamExt::next(&mut body)
+			.await
+			.transpose()
+			.map_err(|_| Failure::Network)?
+		{
 			if bytes.len() + chunk.len() > MAX_PLAYBACK_BYTES {
 				return Err(Failure::Capacity);
 			}

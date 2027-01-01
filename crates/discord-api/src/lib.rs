@@ -525,13 +525,17 @@ impl DiscordApi {
 		let mut bytes = zeroize::Zeroizing::new(Vec::with_capacity(
 			response.content_length().unwrap_or(0).min(max_bytes as u64) as usize,
 		));
-		while let Some(chunk) = response.chunk().await.map_err(|_| {
-			if write {
-				Failure::Ambiguous
-			} else {
-				Failure::Network
-			}
-		})? {
+		let mut body = std::pin::pin!(response.bytes_stream());
+		while let Some(chunk) = futures_util::StreamExt::next(&mut body)
+			.await
+			.transpose()
+			.map_err(|_| {
+				if write {
+					Failure::Ambiguous
+				} else {
+					Failure::Network
+				}
+			})? {
 			if bytes.len() + chunk.len() > max_bytes {
 				return Err(Failure::Capacity);
 			}

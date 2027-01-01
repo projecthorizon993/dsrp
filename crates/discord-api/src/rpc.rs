@@ -120,7 +120,12 @@ pub(crate) async fn download(
 		return Err(failure);
 	}
 	let mut bytes = Vec::new();
-	while let Some(chunk) = response.chunk().await.map_err(|_| failure)? {
+	let mut body = std::pin::pin!(response.bytes_stream());
+	while let Some(chunk) = futures_util::StreamExt::next(&mut body)
+		.await
+		.transpose()
+		.map_err(|_| failure)?
+	{
 		if bytes.len().saturating_add(chunk.len()) > limit {
 			return Err(failure);
 		}
