@@ -4,6 +4,7 @@
     rustPlatform,
     pkg-config,
     cmake,
+    git,
     makeWrapper,
     swift,
     swiftpm,
@@ -112,6 +113,8 @@ in
             [
                 pkg-config
                 cmake
+                git
+                rustPlatform.bindgenHook
                 makeWrapper
             ]
             ++ lib.optionals isLinux [
