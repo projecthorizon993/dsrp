@@ -783,12 +783,19 @@ impl SessionEnd {
 		self == Self::Logout
 	}
 }
+#[cfg(not(target_os = "linux"))]
+type LoginRelayChannel = (
+	std::sync::mpsc::Sender<discord_api::page_relay::PageAnswer>,
+	std::sync::mpsc::Receiver<discord_api::page_relay::PageAnswer>,
+);
 struct Desktop {
 	proxy_auth: proxy_auth::Authentication,
 	api_proxy: tokio::sync::watch::Sender<Option<discord_api::proxy::ApiProxy>>,
 	extensions: extension_bridge::Bridge,
 	extension_close_pending: bool,
 	login: Option<platform::LoginView>,
+	#[cfg(not(target_os = "linux"))]
+	login_relay: Option<LoginRelayChannel>,
 	captcha: captcha::Captcha,
 	connection: Option<connection::Connection>,
 	state: State,
@@ -2054,6 +2061,8 @@ impl Desktop {
 			extensions: extension_bridge::Bridge::default(),
 			extension_close_pending: false,
 			login: None,
+			#[cfg(not(target_os = "linux"))]
+			login_relay: None,
 			captcha: captcha::Captcha::default(),
 			connection: None,
 			state,
@@ -4991,13 +5000,67 @@ impl Desktop {
 				));
 			}
 		}
+		#[cfg(not(target_os = "linux"))]
+		let mut relay_login = None;
 		if let Some(login) = &self.login {
 			login.pump();
+			#[cfg(not(target_os = "linux"))]
+			{
+				let (tx, rx) = self
+					.login_relay
+					.get_or_insert_with(std::sync::mpsc::channel);
+				let mut spawned = 0;
+				while spawned < 24
+					&& let Some(raw) = login.take_page_request()
+				{
+					spawned += 1;
+					let tx = tx.clone();
+					let wake = ctx.clone();
+					self.runtime.spawn(async move {
+						let answer = discord_api::page_relay::page_request_json(&raw).await;
+						let _ = tx.send(answer);
+						wake.request_repaint();
+					});
+				}
+				let mut handled = 0;
+				while handled < 16
+					&& let Ok(answer) = rx.try_recv()
+				{
+					handled += 1;
+					match answer {
+						discord_api::page_relay::PageAnswer::Reply(resp) => {
+							if let Ok(json) = serde_json::to_string(&resp) {
+								login.send_page_reply(&json);
+							}
+						}
+						discord_api::page_relay::PageAnswer::Login(secret) => {
+							relay_login = Some(secret);
+							break;
+						}
+						discord_api::page_relay::PageAnswer::Refused => {}
+					}
+				}
+			}
+		}
+		#[cfg(not(target_os = "linux"))]
+		if let Some(secret) = relay_login {
+			self.login_relay = None;
+			self.connect(secret, true, ctx);
+		}
+		if let Some(login) = &self.login {
 			if let Some(secret) = login.token() {
+				#[cfg(not(target_os = "linux"))]
+				{
+					self.login_relay = None;
+				}
 				self.connect(secret, true, ctx);
 			} else if login.expired() {
 				let crashed = login.crashed();
 				self.login = None;
+				#[cfg(not(target_os = "linux"))]
+				{
+					self.login_relay = None;
+				}
 				self.state.auth = AuthState::Challenged;
 				self.state.status = if crashed {
 					"Login window stopped unexpectedly (web process ended); no session accepted"

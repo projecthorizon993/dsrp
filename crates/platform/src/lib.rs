@@ -282,6 +282,7 @@ fn login_navigation(value: &str) -> bool {
 pub struct LoginView {
 	view: WebView,
 	tokens: Receiver<SessionSecret>,
+	requests: Receiver<String>,
 	opened: Instant,
 }
 #[cfg(not(target_os = "linux"))]
@@ -291,6 +292,7 @@ impl LoginView {
 		wake: impl Fn() + Send + Sync + 'static,
 	) -> Result<Self, Failure> {
 		let (send, tokens) = mpsc::sync_channel(1);
+		let (req_send, requests) = mpsc::sync_channel(24);
 		let mut random = [0_u8; 32];
 		getrandom::fill(&mut random).map_err(|_| Failure::Protocol)?;
 		let capability = random
@@ -298,8 +300,9 @@ impl LoginView {
 			.map(|byte| format!("{byte:02x}"))
 			.collect::<String>()
 			+ ":";
+		let relay_prefix = format!("{capability}R:");
 		let script =
-			include_str!("login-handoff.js").replace("__SEREIN_LOGIN_CAPABILITY__", &capability);
+			include_str!("login-relay.js").replace("__SEREIN_LOGIN_CAPABILITY__", &capability);
 		let builder = WebViewBuilder::new()
 			.with_url("https://discord.com/login")
 			.with_incognito(true)
@@ -309,10 +312,21 @@ impl LoginView {
 			.with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
 			.with_download_started_handler(|_, _| false)
 			.with_ipc_handler(move |request| {
-				if !discord_origin(&request.uri().to_string()) || request.body().len() > 2113 {
+				if !discord_origin(&request.uri().to_string()) {
+					return;
+				}
+				if request.body().len() > 280 * 1024 {
 					return;
 				}
 				let body = zeroize::Zeroizing::new(request.into_body());
+				if let Some(payload) = body.strip_prefix(&relay_prefix) {
+					let _ = req_send.try_send(payload.to_owned());
+					wake();
+					return;
+				}
+				if body.len() > 2113 {
+					return;
+				}
 				let Some(value) = body.strip_prefix(&capability) else {
 					return;
 				};
@@ -328,11 +342,19 @@ impl LoginView {
 		Ok(Self {
 			view,
 			tokens,
+			requests,
 			opened: Instant::now(),
 		})
 	}
 	pub fn token(&self) -> Option<SessionSecret> {
 		self.tokens.try_recv().ok()
+	}
+	pub fn take_page_request(&self) -> Option<String> {
+		self.requests.try_recv().ok()
+	}
+	pub fn send_page_reply(&self, json: &str) {
+		let script = format!("window.__serein_relay_reply&&window.__serein_relay_reply({json})");
+		let _ = self.view.evaluate_script(&script);
 	}
 	pub fn expired(&self) -> bool {
 		self.opened.elapsed() > Duration::from_secs(600)
