@@ -114,7 +114,10 @@ jobs:
         shell: pwsh
         run: |
           $tc = Join-Path $env:RUNNER_TEMP "btls-arm64-noasm.cmake"
-          Set-Content -Path $tc -Value 'set(OPENSSL_NO_ASM ON CACHE BOOL "" FORCE)' -Encoding ascii
+          @'
+          set(OPENSSL_NO_ASM ON CACHE BOOL "" FORCE)
+          set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL" CACHE STRING "" FORCE)
+          '@ | Set-Content -Path $tc -Encoding ascii
           "CMAKE_TOOLCHAIN_FILE=$tc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Offline checks
         run: cargo xtask check
