@@ -203,8 +203,12 @@ davey = { path = "vendor/davey" }
 
 # Linux login uses GTK4/WebKit6; exclude obsolete GTK3 declarations from the lockfile.
 wry = { path = "vendor/wry" }
-# The wreq revision wreq-util's Chromium profiles are built against.
+# The wreq revision wreq-util's Chromium profiles are built against, with the BoringSSL that
+# wreq-util pins (provides Chromium 152 TLS options and ML-DSA signature algorithms).
 wreq = { git = "https://github.com/0x676e67/wreq", rev = "cd76bcdf1307153de289d34e072528bdf0510a3b" }
+btls = { git = "https://github.com/0x676e67/btls", rev = "129887582a538b8f4dcf371d15c953335312ca37" }
+btls-sys = { git = "https://github.com/0x676e67/btls", rev = "129887582a538b8f4dcf371d15c953335312ca37" }
+tokio-btls = { git = "https://github.com/0x676e67/btls", rev = "129887582a538b8f4dcf371d15c953335312ca37" }
 
 [profile.dev.package.sonora-ns]
 opt-level = 3
