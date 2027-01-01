@@ -35,16 +35,16 @@ use client_core::{
 };
 use discord_protocol::*;
 use model::{Id, User};
-use reqwest::{
-	Client, Method, StatusCode,
-	header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue},
-};
 use std::{
 	sync::{
 		Arc,
 		atomic::{AtomicBool, Ordering},
 	},
 	time::Duration,
+};
+use wreq::{
+	Client, Method, StatusCode,
+	header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue},
 };
 
 /// `CHANNEL` read state type, the default for `POST /read-states/ack-bulk`.
@@ -162,8 +162,8 @@ fn invite_captcha(bytes: &[u8]) -> Option<client_core::captcha::Challenge> {
 }
 /// Headers Discord's desktop client sends on every REST call; without them a normal-user
 /// session is classified as automated and quarantined (spam flag, attachment limits).
-fn fingerprint_headers() -> Result<reqwest::header::HeaderMap, Failure> {
-	let mut headers = reqwest::header::HeaderMap::new();
+fn fingerprint_headers() -> Result<wreq::header::HeaderMap, Failure> {
+	let mut headers = wreq::header::HeaderMap::new();
 	headers.insert(
 		"x-super-properties",
 		HeaderValue::from_str(&client_core::fingerprint::super_properties())
@@ -178,8 +178,12 @@ fn fingerprint_headers() -> Result<reqwest::header::HeaderMap, Failure> {
 		HeaderValue::from_static(client_core::fingerprint::timezone()),
 	);
 	headers.insert(
-		reqwest::header::ACCEPT_LANGUAGE,
+		wreq::header::ACCEPT_LANGUAGE,
 		HeaderValue::from_static(client_core::fingerprint::accept_language()),
+	);
+	headers.insert(
+		wreq::header::ACCEPT_ENCODING,
+		HeaderValue::from_static(client_core::fingerprint::accept_encoding()),
 	);
 	if let Some(hints) = client_core::fingerprint::client_hints() {
 		for (name, value) in hints {
@@ -190,20 +194,65 @@ fn fingerprint_headers() -> Result<reqwest::header::HeaderMap, Failure> {
 		}
 	}
 	headers.insert(
-		reqwest::header::ORIGIN,
+		wreq::header::ORIGIN,
 		HeaderValue::from_static("https://discord.com"),
 	);
 	headers.insert(
-		reqwest::header::REFERER,
+		wreq::header::REFERER,
 		HeaderValue::from_static("https://discord.com/channels/@me"),
 	);
 	Ok(headers)
 }
+/// Reads the current web build from Discord's `/app` page once per process, before the
+/// identity is first sent, so it does not report a build that Discord has since replaced.
+#[cfg(not(test))]
+async fn read_build_number() {
+	static READ: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
+	READ.get_or_init(|| async {
+		let fetch = async {
+			let response = client_core::fingerprint::client_builder()
+				.redirect(wreq::redirect::Policy::none())
+				.retry(wreq::retry::Policy::never())
+				.timeout(Duration::from_secs(5))
+				.build()
+				.ok()?
+				.get("https://discord.com/app")
+				.header(
+					wreq::header::USER_AGENT,
+					client_core::fingerprint::user_agent(),
+				)
+				.header(
+					wreq::header::ACCEPT,
+					"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+				)
+				.header(
+					wreq::header::ACCEPT_LANGUAGE,
+					client_core::fingerprint::accept_language(),
+				)
+				.send()
+				.await
+				.ok()?;
+			if !response.status().is_success() {
+				return None;
+			}
+			let bytes = response.bytes().await.ok()?;
+			if bytes.len() > 1024 * 1024 {
+				return None;
+			}
+			let text = std::str::from_utf8(&bytes).ok()?;
+			client_core::fingerprint::adopt_build_number(text);
+			Some(())
+		};
+		let _ = tokio::time::timeout(Duration::from_secs(5), fetch).await;
+	})
+	.await;
+}
 fn api_client(route: &proxy::ApiProxy) -> Result<Client, Failure> {
 	let builder = Client::builder()
-		.redirect(reqwest::redirect::Policy::none())
+		.emulation(client_core::fingerprint::emulation())
+		.redirect(wreq::redirect::Policy::none())
 		// Keep writes single-attempt, including attachment slot allocation.
-		.retry(reqwest::retry::never())
+		.retry(wreq::retry::Policy::never())
 		.timeout(Duration::from_secs(20))
 		.connect_timeout(Duration::from_secs(10))
 		.user_agent(client_core::fingerprint::user_agent())
@@ -387,11 +436,18 @@ impl DiscordApi {
 		#[cfg(test)]
 		let base = &self.base;
 		let write = method != Method::GET;
+		#[cfg(not(test))]
+		read_build_number().await;
 		let mut request = self
 			.rest_client()
 			.await?
 			.request(method, format!("{base}{path}"))
-			.header(AUTHORIZATION, authorization);
+			.header(AUTHORIZATION, authorization)
+			.header(
+				"x-super-properties",
+				HeaderValue::from_str(&client_core::fingerprint::super_properties())
+					.map_err(|_| Failure::Network)?,
+			);
 		if let Some(retry) = retry {
 			if retry.expired() {
 				return Err(Failure::ProtocolAt(
@@ -421,7 +477,7 @@ impl DiscordApi {
 					.body(body),
 			};
 		}
-		let mut response = request.send().await.map_err(|_| {
+		let response = request.send().await.map_err(|_| {
 			if write {
 				Failure::Ambiguous
 			} else {
@@ -469,13 +525,17 @@ impl DiscordApi {
 		let mut bytes = zeroize::Zeroizing::new(Vec::with_capacity(
 			response.content_length().unwrap_or(0).min(max_bytes as u64) as usize,
 		));
-		while let Some(chunk) = response.chunk().await.map_err(|_| {
-			if write {
-				Failure::Ambiguous
-			} else {
-				Failure::Network
-			}
-		})? {
+		let mut body = std::pin::pin!(response.bytes_stream());
+		while let Some(chunk) = futures_util::StreamExt::next(&mut body)
+			.await
+			.transpose()
+			.map_err(|_| {
+				if write {
+					Failure::Ambiguous
+				} else {
+					Failure::Network
+				}
+			})? {
 			if bytes.len() + chunk.len() > max_bytes {
 				return Err(Failure::Capacity);
 			}
