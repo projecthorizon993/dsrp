@@ -4,12 +4,12 @@
 use crate::{DiscordApi, Failure};
 use discord_protocol::spotify::{Activity, MAX_PLAYBACK_BYTES, decode_playback};
 use model::Id;
-use reqwest::{
+use serde::Deserialize;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use wreq::{
 	Client, Method, StatusCode,
 	header::{AUTHORIZATION, HeaderValue},
 };
-use serde::Deserialize;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use zeroize::Zeroizing;
 
 const MAX_CONNECTION_BYTES: usize = 64 * 1024;
@@ -34,8 +34,8 @@ impl Playback {
 			client: Client::builder()
 				.https_only(true)
 				.no_proxy()
-				.redirect(reqwest::redirect::Policy::none())
-				.retry(reqwest::retry::never())
+				.redirect(wreq::redirect::Policy::none())
+				.retry(wreq::retry::never())
 				.timeout(Duration::from_secs(10))
 				.connect_timeout(Duration::from_secs(5))
 				.build()

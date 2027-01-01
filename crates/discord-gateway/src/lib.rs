@@ -30,10 +30,9 @@ use tokio::{
 	sync::{Notify, mpsc, watch},
 	time::{Instant, interval_at, sleep, timeout},
 };
-use tokio_tungstenite::{
-	connect_async_with_config,
-	tungstenite::{Message as Frame, protocol::WebSocketConfig},
-};
+#[cfg(test)]
+use tokio_tungstenite::connect_async_with_config;
+use tokio_tungstenite::tungstenite::{Message as Frame, protocol::WebSocketConfig};
 use zeroize::Zeroizing;
 
 /// Queues a redacted, user-copyable decode cause ahead of the fixed failure label.
@@ -1225,10 +1224,32 @@ async fn run_recoverable(
 			.max_frame_size(Some(MAX_GATEWAY_WIRE))
 			.write_buffer_size(0)
 			.max_write_buffer_size(64 * 1024);
-		let Some(connection) = recoverable_wait(
+		#[cfg(test)]
+		let connection = recoverable_wait(
 			timeout(
 				Duration::from_secs(15),
 				connect_async_with_config(url, Some(config), false),
+			),
+			if was_ready { reconnect } else { None },
+		)
+		.await;
+		#[cfg(test)]
+		let Ok(Ok((mut socket, _))) = (match connection {
+			Some(c) => c,
+			None => {
+				skip_backoff = true;
+				continue;
+			}
+		}) else {
+			state.failed();
+			attempt = next_attempt(attempt, None);
+			continue;
+		};
+		#[cfg(not(test))]
+		let Some(connection) = recoverable_wait(
+			timeout(
+				Duration::from_secs(15),
+				client_core::fingerprint::websocket(url, config),
 			),
 			if was_ready { reconnect } else { None },
 		)
@@ -1237,7 +1258,8 @@ async fn run_recoverable(
 			skip_backoff = true;
 			continue;
 		};
-		let Ok(Ok((mut socket, _))) = connection else {
+		#[cfg(not(test))]
+		let Ok(Ok(mut socket)) = connection else {
 			state.failed();
 			attempt = next_attempt(attempt, None);
 			continue;

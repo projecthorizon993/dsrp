@@ -49,7 +49,11 @@ const MACOS_NATIVE_BUILD_NUMBER: u64 = 98_981;
 
 mod locale;
 mod os;
+#[cfg(feature = "transport")]
+mod transport;
 pub use locale::{accept_language, discord_locale, system_locale, timezone};
+#[cfg(feature = "transport")]
+pub use transport::{client_builder, discord_request, emulation, websocket};
 
 /// Stable host versions from Discord's platform update manifests on 2026-11-19.
 /// Keep the platform mapping explicit: a macOS host version is not a Linux/Windows one.
