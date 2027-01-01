@@ -783,6 +783,7 @@ impl SessionEnd {
 		self == Self::Logout
 	}
 }
+#[cfg(not(target_os = "linux"))]
 type LoginRelayChannel = (
 	std::sync::mpsc::Sender<discord_api::page_relay::PageAnswer>,
 	std::sync::mpsc::Receiver<discord_api::page_relay::PageAnswer>,
